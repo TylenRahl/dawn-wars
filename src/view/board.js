@@ -11,7 +11,8 @@ import { corners, modelSlots, isDead } from '../rules/units.js'
 import { spriteKey, crewKey } from './spriteMap.js'
 import { contactLines, drawDust } from './dust.js'
 import { slotsWithJoined } from './joinedSlots.js'
-import { createShotFx } from './shotFx.js'
+import { createShotFx, missileOf } from './shotFx.js'
+import { battleSound, shotSound } from './battleSound.js'
 import { createSpellFx } from './spellFx.js'
 import { forDisplay } from '../rules/displayNames.js'
 import { createSurrounds } from './surrounds.js'
@@ -456,15 +457,20 @@ export async function createBoard (host, game, handlers) {
   // still gliding into contact is left out until it arrives.
   // THE SHOTS: the engine tells the table each volley and breath (game.onShot, rules/shooting.js and specialShots.js)
   const shotFx = createShotFx(shotLayer, { ppi: () => ppi })
-  game.onShot = e => shotFx.play(e)
+  // (and its sound, view/battleSound.js)
+  game.onShot = e => { shotFx.play(e); shotSound(e, missileOf) }
   app.ticker.add(() => shotFx.tick(performance.now()))
   // THE SPELLS: each lore its own colour and particles (view/spellFx.js); ui/phases.js plays one before a spell resolves
   const spellFx = createSpellFx(shotLayer, { ppi: () => ppi, game })
   app.ticker.add(() => spellFx.tick(performance.now()))
   let dustOn = false
+  let dustLines = 0 // how many contacts there were last frame: a new one rings out too
   app.ticker.add(() => {
     const lines = contactLines(game.units, u => glides.has(u.id))
     if (!lines.length) { if (dustOn) { dust.clear(); dustOn = false } return }
+    // (a combat beginning: blades ringing, view/battleSound.js)
+    if (!dustOn || lines.length > dustLines) battleSound('clash')
+    dustLines = lines.length
     dustOn = true
     drawDust(dust, lines, performance.now() / 1000)
   })

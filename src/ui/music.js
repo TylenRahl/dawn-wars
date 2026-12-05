@@ -18,9 +18,9 @@
 // key pressed; if the song is refused it starts on the first press.
 //
 // Decoration. It decides nothing and reads no game state.
-// The songs are NOT in the repository (see TRACKS.md in each sound_screen folder and CREDITS.md). The two start-screen
-// songs are looked up by file name, so the menu is silent until someone puts them back (listed just below).
-// SONGS FOR sound_screen/dawnwars/startscreen/ (not in the repository; see TRACKS.md there): file name, music video track, start time
+// The songs are in the repository (see TRACKS.md in each sound_screen folder and CREDITS.md). The two start-screen
+// songs are looked up by file name (listed just below); without those files the menu is silent.
+// SONGS FOR sound_screen/dawnwars/startscreen/ (see TRACKS.md there): file name, music video track, start time
 //   Imperio Antiguo.mp3   track 03 (03:03)
 //   Imperio AntiguoMinor.mp3   track 04 (06:09)
 // (end of the list)
@@ -44,7 +44,7 @@ const FADE_IN = 10 // seconds: the first play builds up
 const CROSSFADE = 3 // seconds: Imperio Antiguo into the Minor
 
 const LIST = createListMusic({
-  // SONGS FOR sound_screen/dawnwars/build list/ (not in the repository; see TRACKS.md there): file name, music video track, start time
+  // SONGS FOR sound_screen/dawnwars/build list/ (see TRACKS.md there): file name, music video track, start time
   //   Wandering Path.mp3   track 18 (35:33)
   //   War Council.mp3   track 19 (39:15)
   // (end of the list)
@@ -54,7 +54,7 @@ const LIST = createListMusic({
   menuVolume: QUIET_VOLUME
 })
 const SETUP = createShuffledMusic({
-  // SONGS FOR sound_screen/dawnwars/battle screen/ (not in the repository; see TRACKS.md there): file name, music video track, start time
+  // SONGS FOR sound_screen/dawnwars/battle screen/ (see TRACKS.md there): file name, music video track, start time
   //   Choose Your Hero.mp3   track 20 (41:30)
   //   deadly tournament.mp3   track 21 (42:46)
   //   Fridge Fiasco.mp3   track 22 (44:29)

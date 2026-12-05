@@ -1,13 +1,10 @@
 # Credits
 
-## Music (not included)
+## Music (included)
 
-The game's songs are not part of this repository. They remain the author's own work, all rights reserved, and
-are not covered by the MIT licence. The author may publish them separately, for example as a video; any such copy can
-be taken down at any time, and no permission is given to use them outside your own private play.
-
-Each music folder holds a `TRACKS.md` listing the exact file names the game looks for and where each song is in that
-video. Without the files the game simply plays no music.
+The game's songs are in `sound_screen/dawnwars/`. They are the author's own work, all rights reserved, and are not
+covered by the MIT licence: they may be played with this game, but no permission is given to use them anywhere else.
+Each music folder's `TRACKS.md` lists its songs and where each is in the game's music video.
 
 ## Sounds
 

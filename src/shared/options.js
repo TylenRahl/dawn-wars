@@ -19,3 +19,14 @@ export function setSurround (id) { if (SURROUND_IDS.includes(id)) write(SURROUND
 const TABLE_MUSIC_KEY = 'dw.tableMusic'
 export function tableMusicOn () { return read(TABLE_MUSIC_KEY) !== 'off' }
 export function setTableMusicOn (on) { write(TABLE_MUSIC_KEY, on ? 'on' : 'off') }
+
+// ---- the battle's table-top sounds (src/view/battleSound.js): on or off, and how loud, 0 to 100 ----
+const BATTLE_SOUND_KEY = 'dw.battleSound'
+const BATTLE_SOUND_VOLUME_KEY = 'dw.battleSoundVolume'
+export function battleSoundOn () { return read(BATTLE_SOUND_KEY) !== 'off' }
+export function setBattleSoundOn (on) { write(BATTLE_SOUND_KEY, on ? 'on' : 'off') }
+export function battleSoundVolume () {
+  const n = Number(read(BATTLE_SOUND_VOLUME_KEY))
+  return read(BATTLE_SOUND_VOLUME_KEY) !== null && Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : 80
+}
+export function setBattleSoundVolume (n) { write(BATTLE_SOUND_VOLUME_KEY, String(Math.max(0, Math.min(100, Math.round(n))))) }
