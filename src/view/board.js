@@ -14,6 +14,8 @@ import { slotsWithJoined } from './joinedSlots.js'
 import { createShotFx } from './shotFx.js'
 import { createSpellFx } from './spellFx.js'
 import { forDisplay } from '../rules/displayNames.js'
+import { createSurrounds } from './surrounds.js'
+import { surround } from '../shared/options.js'
 
 const SIDE_COLOUR = [0x4a8ee8, 0xe05a48]
 const FELT = 0x3b4a35
@@ -64,6 +66,9 @@ export async function createBoard (host, game, handlers) {
   // arrows, bolts and breath (view/shotFx.js), over the dust
   const shotLayer = new Container()
   world.addChild(table, ground, zones, unitLayer, dust, shotLayer, overlay, labels)
+  // the scenery round the table (the Options screen's "Around the table", view/surrounds.js): under the table and,
+  // for clouds crossing its edges and the light, just over it; it follows this world's camera every frame
+  const surrounds = createSurrounds(app, world, surround())
 
   let ppi = 1
   let pan = { x: 0, y: 0 }
@@ -473,6 +478,7 @@ export async function createBoard (host, game, handlers) {
       destroyed = true
       resizer.disconnect()
       window.removeEventListener('pointerup', onPointerUp)
+      surrounds.destroy()
       app.destroy({ removeView: true }, { children: true })
     },
     select (u) { selected = u; redraw() },

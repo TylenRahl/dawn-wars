@@ -7,6 +7,7 @@ import { showSetup } from './ui/setup.js'
 import { createGame } from './rules/game.js'
 import { startBattleScreen } from './ui/battle.js'
 import { showTutorial } from './ui/tutorial.js'
+import { showOptions } from './ui/options.js'
 import { menuMusic, listsMusic, setupMusic, battleMusic, introSong } from './ui/music.js'
 import { playIntro, introWanted } from './ui/intro.js'
 import { loadCustomMaps } from './ui/customMapsStore.js'
@@ -19,7 +20,7 @@ showNewNames()
 loadCustomMaps()
 
 const $ = id => document.getElementById(id)
-const show = id => { for (const s of ['menu', 'lists', 'setup', 'help', 'battle']) $(s).hidden = s !== id }
+const show = id => { for (const s of ['menu', 'lists', 'setup', 'help', 'options', 'battle']) $(s).hidden = s !== id }
 
 // The music follows the screens (ui/music.js): Imperio Antiguo then its Minor on the menu, the
 // builder's songs in Army Lists, the battle screen deck on the setup screen, silence in battle.
@@ -31,6 +32,8 @@ $('m-lists').onclick = () => { show('lists'); listsMusic(); showLists({ onBack: 
 $('m-battle').onclick = () => setup()
 // How to Play: the rules in plain words and the buttons that do them (ui/tutorial.js)
 $('m-help').onclick = () => { show('help'); showTutorial($('help'), { onBack: menu }) }
+// Options: the scenery around the table (ui/options.js); the menu's music plays on
+$('m-options').onclick = () => { show('options'); showOptions($('options'), { onBack: () => show('menu') }) }
 
 // the Battle setup screen (ui/setup.js)
 function setup () {

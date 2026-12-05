@@ -24,14 +24,15 @@ export const VOLUME = 0.3
 const FADE_IN = 4 // seconds for the first track to rise from silence
 
 // A CHOOSE-A-BATTLE SCREEN'S MUSIC: `tracks` (urls) as a shuffled deck at `volume`.
-export function createShuffledMusic ({ tracks, volume = VOLUME }) {
+// `on` says whether it may play (the setup screen's setting by default; the battle's own for the table music).
+export function createShuffledMusic ({ tracks, volume = VOLUME, on = battleMusicOn }) {
   let playing = null // { audio, stop() } while the music is running
 
   // Starts the music, or leaves it playing if it already is (coming back to the choose-a-battle
   // screen from a battle's setup keeps the song it had).
   function start () {
     if (playing) return
-    if (!battleMusicOn() || tracks.length === 0 || typeof Audio === 'undefined') return
+    if (!on() || tracks.length === 0 || typeof Audio === 'undefined') return
     const random = createRng(Date.now() % 2147483647)
     let deck = []
     let last = null

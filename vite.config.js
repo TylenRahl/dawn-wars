@@ -26,6 +26,7 @@ export default defineConfig({
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 4000,
-    rollupOptions: { input: { main: 'index.html', mapEditor: 'map-editor.html' } }
+    // (spell-lab.html: every lore's spell look, a page for looking at them, src/lab/spellLab.js)
+    rollupOptions: { input: { main: 'index.html', mapEditor: 'map-editor.html', spellLab: 'spell-lab.html' } }
   }
 })

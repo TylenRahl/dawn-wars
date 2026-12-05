@@ -41,6 +41,17 @@
 }
 #action-pips .action-pip:hover::after { border-top-color: var(--accent2); }
 #action-pips .action-pip:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
+/* THE UNITS A CHARGE CAN BE DECLARED AGAINST (ui/phases.js chargeMode): red, so the enemy you are about to charge stands
+   out from the green pips of your own unit's actions. */
+#action-pips .action-pip.charge-target {
+  border-color: #e05a48;
+  background: linear-gradient(155deg, color-mix(in srgb, #d0402e 55%, var(--bg3)), color-mix(in srgb, #d0402e 25%, var(--bg2)));
+  color: #ffe8e2;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, .55), 0 0 10px rgba(224, 90, 72, .5);
+}
+#action-pips .action-pip.charge-target::after { border-top-color: #e05a48; }
+#action-pips .action-pip.charge-target:hover { border-color: #ff8a70; background: linear-gradient(155deg, color-mix(in srgb, #ff5a3a 60%, var(--bg3)), color-mix(in srgb, #ff5a3a 30%, var(--bg2))); color: #fff; }
+#action-pips .action-pip.charge-target:hover::after { border-top-color: #ff8a70; }
 /* Gun pips. The one picked is lit in the accent and stops
    bobbing; one that has fired is grey; one held back is dimmed and still
    says why on hover. */

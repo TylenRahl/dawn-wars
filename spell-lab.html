@@ -1,0 +1,33 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spell Lab</title>
+<!-- THE SPELL LAB: every lore of magic cast through the game's own spell layer (src/view/spellFx.js), so what is drawn
+     here is what the game draws. "Every lore" casts one spell kind from every lore at once; click a lore to see it
+     alone, bigger, in all six spell kinds side by side. Under `npm run dev`: /spell-lab.html -->
+<style>
+  html, body { margin: 0; height: 100%; background: #14161a; color: #d8d2c0; font: 14px/1.4 system-ui, sans-serif; }
+  body { display: grid; grid-template-columns: 1fr 280px; }
+  #stage { position: relative; min-height: 0; overflow: hidden; }
+  aside { background: #1d2026; border-left: 1px solid #333842; padding: 12px; overflow-y: auto; }
+  button { font: inherit; color: #e8e4d8; background: #2a2e36; border: 1px solid #444a56; border-radius: 4px; padding: 4px 8px; cursor: pointer; margin: 2px 0; }
+  button:hover, button.on { background: #6a4ab0; border-color: #a890ff; color: #fff; }
+  #list, #kinds { display: flex; flex-direction: column; align-items: stretch; }
+  #list button { text-align: left; display: flex; gap: 8px; align-items: center; }
+  .sw { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+  .motif { margin-left: auto; color: #9aa4b2; font-size: 12px; }
+  label { display: block; margin: 6px 0; }
+  h3 { margin: 12px 0 4px; font-size: 13px; color: #9aa4b2; text-transform: uppercase; letter-spacing: .05em; }
+</style>
+<div id="stage"></div>
+<aside>
+  <button id="all">Every lore</button>
+  <label><input type="checkbox" id="slow"> slowed down (a quarter speed)</label>
+  <label><input type="checkbox" id="loop" checked> keep repeating</label>
+  <label><input type="checkbox" id="perfect"> perfect invocation (flare at the caster)</label>
+  <h3>Spell kind for "Every lore"</h3>
+  <div id="kinds"></div>
+  <h3>Lores (click one)</h3>
+  <div id="list"></div>
+</aside>
+<script type="module" src="./src/lab/spellLab.js"></script>

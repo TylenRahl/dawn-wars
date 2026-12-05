@@ -540,7 +540,7 @@ function chargeMode (ui, u) {
     // a Charge pip over each unit it may charge (ui/pips.js); pressing one is clicking that unit
     pips () {
       return onTable(game).filter(t => t.side !== u.side && canDeclareCharge(game, u, t).ok)
-        .map(t => ({ key: `charge-${t.id}`, unit: t, label: 'Charge', why: `${u.name} declares a charge against ${t.name}.`, onPress: () => this.down(centre(t), t) }))
+        .map(t => ({ key: `charge-${t.id}`, unit: t, label: 'Charge', className: 'charge-target', why: `${u.name} declares a charge against ${t.name}.`, onPress: () => this.down(centre(t), t) }))
     },
     down (p, t) {
       if (!t || t.side === u.side) return

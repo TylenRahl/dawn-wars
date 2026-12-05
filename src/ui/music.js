@@ -9,8 +9,9 @@
 //   - build list/: clicking Army Lists lets the Minor play out to its end, then these tracks loop,
 //     matched in loudness, until the builder is left, when the Minor comes back.
 //   - battle screen/: the Battle button's setup screen, a shuffled deck. It stops when the battle
-//     begins; the battle itself is silent.
-//   - battle/: not played.
+//     begins.
+//   - battle/: the table music, a shuffled deck while the battle is on the table (the Options screen's Battle
+//     music); it stops when the battle is left.
 // The menu music setting (shared/theme.js menuMusicOn) turns these off.
 //
 // NO SOUND BEFORE A CLICK OR A KEY. A browser refuses a song until the page has been clicked or a
@@ -30,6 +31,7 @@ const minorUrl = named('Imperio AntiguoMinor.mp3')
 import { menuMusicOn } from '../shared/theme.js'
 import { createListMusic, tracksOf } from '../shared/listMusic.js'
 import { createShuffledMusic } from '../shared/battleMusic.js'
+import { tableMusicOn } from '../shared/options.js'
 
 // LOUDNESS (ffmpeg ebur128, integrated LUFS): both Imperio Antiguos -15.4, Wandering Path and War
 // Council -15.3; the shared players' reference song (Alien Struggle) -16.3. So each plays a little
@@ -191,19 +193,27 @@ function leaveListMusic () {
 export function setupMusic () {
   leaveListMusic()
   stopMenuSongs()
+  TABLE.stop()
   SETUP.start()
 }
 
-function stopSetupMusic () { SETUP.stop() }
+function stopSetupMusic () { SETUP.stop(); TABLE.stop() }
+
+// THE TABLE MUSIC: sound_screen/dawnwars/battle/'s songs, shuffled, while a battle is on the table (Options: Battle music)
+const TABLE = createShuffledMusic({
+  tracks: Object.values(import.meta.glob('../../sound_screen/dawnwars/battle/*.mp3', { query: '?url', import: 'default', eager: true })),
+  on: tableMusicOn
+})
 
 function stopMenuSongs () {
   main?.stop(); main = null
   minor?.stop(); minor = null
 }
 
-// The battle: silence.
+// The battle: the menu's and the setup screen's songs stop, and the table music plays.
 export function battleMusic () {
   leaveListMusic()
   stopMenuSongs()
-  stopSetupMusic()
+  SETUP.stop()
+  TABLE.start()
 }
