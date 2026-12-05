@@ -1,9 +1,7 @@
-# Songs for `sound_screen/dawnwars/battle screen/` (not included)
+# Songs for `sound_screen/dawnwars/battle screen/`
 
-These songs are not part of this repository (see [CREDITS.md](../../../CREDITS.md)).
-They are in the game's music video, one after another with a name card and a few seconds of silence between
-them. Save each one in this folder under the exact file name below; the game picks them up at the next
-`npm run dev` or build. Without them this screen is silent.
+These songs are in this folder (see [CREDITS.md](../../../CREDITS.md): the author's, all rights reserved). They are also in the
+game's music video, one after another with a name card and a few seconds of silence between them.
 
 | File name | Music video track | Starts at |
 |---|---|---|

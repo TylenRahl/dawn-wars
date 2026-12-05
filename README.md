@@ -1,7 +1,7 @@
 # Dawn Wars, Broken Past
 
 **Play it in your browser: https://tylenrahl.github.io/dawn-wars/**\
-_The online version has no sound: the music is not part of this repository (see Licences below)._
+_The online version has the music and the sound effects (see Licences below)._
 
 A turn-based battle game of rank-and-file regiments for two players at one keyboard, played in the browser.
 Blocks of infantry and cavalry, monsters, war machines and wizards manoeuvre on a table measured in inches, charge,
@@ -76,7 +76,8 @@ Plain JavaScript modules, no framework. For how the pieces fit together, read
 ## Licences
 
 - Code and pictures: MIT, see [LICENSE](LICENSE).
-- Music: not included (the author's, all rights reserved); each `sound_screen/` folder's `TRACKS.md` says which file goes where. Every sound effect is synthesised and MIT. See [CREDITS.md](CREDITS.md).
+- Music: included in `sound_screen/dawnwars/` (the author's, all rights reserved, not covered by the MIT licence); each
+  folder's `TRACKS.md` lists its songs. Every sound effect is synthesised and MIT. See [CREDITS.md](CREDITS.md).
 - Fonts and npm packages: see [THIRD-PARTY.md](THIRD-PARTY.md).
 - Read [DISCLAIMER.md](DISCLAIMER.md): this is an independent game. If you use or change it, what you do with it is
   your responsibility.
