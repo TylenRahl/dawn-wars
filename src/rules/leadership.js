@@ -7,6 +7,7 @@
 // Hold Your Ground: inside the Battle Standard Bearer's Command range, a friendly unit gets a re-roll of a failed
 //   Panic or Rally test and of the 2D6 for a Break test, unless the bearer flees.
 
+import { undisciplined } from './troops.js'
 import { musicianPlays } from './musicians.js'
 import { beaconNear, willOfDragons, grandStrategist } from './shen.js'
 import { quellsPanic } from './chaosdwarfs.js'
@@ -93,7 +94,7 @@ function leadershipFor0 (game, u, { noWarband = false } = {}) {
   // Gathering Darkness, Spirit Leech, a Spiritual Vortex: no Inspiring Presence for this unit
   // (Levies: Levies cannot use Inspiring Presence nor Hold Your Ground)
   // (Mercenaries: nor Mercenaries, unless Konrad von Falkenrode is the General — mercenaries.js)
-  const noInspire = itemFlag(u, 'darkHeart') || u.status.noInspire || nearAura(game, 'spiritualVortex', u, 8) || hasRule(u, 'Levies') || (isMercenary(u) && !commanderOf(game, u.side))
+  const noInspire = itemFlag(u, 'darkHeart') || u.status.noInspire || nearAura(game, 'spiritualVortex', u, 8) || hasRule(u, 'Levies') || undisciplined(u) || (isMercenary(u) && !commanderOf(game, u.side))
   let own = bestLd(u)
   // Regimental Leadership: a detachment within 3" of its regimental unit
   // (not fleeing) may use the regiment's Leadership if it is higher
@@ -136,7 +137,7 @@ function leadershipFor0 (game, u, { noWarband = false } = {}) {
 
 const imperialNear = (game, u) => game.units.some(c => c.side === u.side && c.placed && !c.status.removed && !isDead(c) && (itemFlag(c, 'royalBanner') || (c.joined || []).some(j => itemFlag(j, 'royalBanner'))) && (c === u || distanceBetween(hostOf(game, c) || c, u) <= commandRange(c)))
 export function bsbNear (game, u) {
-  if (hasRule(u, 'Levies') || isMercenary(u)) return false
+  if (hasRule(u, 'Levies') || undisciplined(u) || isMercenary(u)) return false
   return !!within(game, leader(game, u.side, 'isBSB'), u)
 }
 

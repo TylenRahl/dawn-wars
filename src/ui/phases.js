@@ -32,12 +32,14 @@ import { sideName, unitsOf, onTable, say } from '../rules/game.js'
 import { modelCount, filesOf, corners, centre, isDead, hasRule, formationsOf, FORMATION_NAMES, distanceBetween } from '../rules/units.js'
 import { add, sub, mul, dirOf, rightOf, dot, angleOf, normAngle } from '../rules/geometry.js'
 import { checkMove, makeMove, movementOf, flyMovement, isMarchingColumn, tryMarch, snapshot, restore, applyStep, returnFromPursuit, isLumbering, canFellRedress, fellRedress, canFreeReform, freeReform, canReserveMove, reserveMove, canGreenStep, greenStep } from '../rules/movement.js'
-import { declareCharge, canDeclareCharge, reactionsFor, resolveCharge, fleeFrom, fleeMove, greatestDanger, impetuousTests, maxChargeRange, anyChargeTarget, counterCharge } from '../rules/charge.js'
+import { declareCharge, canDeclareCharge, reactionsFor, resolveCharge, fleeFrom, fleeMove, greatestDanger, impetuousTests, maxChargeRange, chargeChance, anyChargeTarget, counterCharge } from '../rules/charge.js'
 import { rallyPhase, startOfTurn, commandPhase, canCallBigRuck, callBigRuck } from '../rules/strategy.js'
-import { shootingTargets, shoot, canShoot, standAndShoot } from '../rules/shooting.js'
+import { shootingTargets, shoot, canShoot, standAndShoot, shotPreview } from '../rules/shooting.js'
+import { extraOn } from '../shared/options.js'
+import { isKey } from '../shared/keys.js'
 import { combatsToFight, fightCombat } from '../rules/combat.js'
 import { checkVictory } from '../rules/victory.js'
-import { isCharacter, joinedOf, join, leave, canLeave, syncJoined, hostOf } from '../rules/joining.js'
+import { isCharacter, joinedOf, join, leave, canLeave, syncJoined, hostOf, canJoin } from '../rules/joining.js'
 import { castable, castSpell, spellTargets, magnifyRange, boundCastable, castBound, vortexPointOk } from '../rules/magic.js'
 import { canPloy, usePloy, offerPloy, ployName } from '../rules/ploys.js'
 import { SPELLS } from '../data/spells.js'
@@ -526,9 +528,12 @@ export function actionsFor (ui, u) {
 export function onSelect (ui) { render(ui) }
 
 // ---------- charging ----------
+// What a Charge pip says about the side it would hit
+const ARC_SHOWN = { front: '', left: 'left flank ', right: 'right flank ', rear: 'rear ' }
 function chargeMode (ui, u) {
   const game = ui.game
   return {
+    cursor: 'sword',
     enter () {
       ui.ask(`${u.name}: click the enemy unit to charge. (Its maximum charge range is ${maxChargeRange(u, game)}".)`, [['Cancel', () => { ui.setMode(null); render(ui) }]])
       const m = new Map()
@@ -537,10 +542,21 @@ function chargeMode (ui, u) {
       }
       ui.board.setHighlights(m)
     },
-    // a Charge pip over each unit it may charge (ui/pips.js); pressing one is clicking that unit
+    // a Charge pip over each unit it may charge and could reach (ui/pips.js), with the side it would hit and the chance
+    // to arrive; pressing one is clicking that unit (one with no chance at all may still be charged by clicking it)
     pips () {
-      return onTable(game).filter(t => t.side !== u.side && canDeclareCharge(game, u, t).ok)
-        .map(t => ({ key: `charge-${t.id}`, unit: t, label: 'Charge', className: 'charge-target', why: `${u.name} declares a charge against ${t.name}.`, onPress: () => this.down(centre(t), t) }))
+      return onTable(game).filter(t => t.side !== u.side).map(t => ({ t, c: chargeChance(game, u, t) })).filter(x => x.c && x.c.chance > 0)
+        .map(({ t, c }) => {
+          const pct = `${Math.round(c.chance * 100)}%`
+          return {
+            key: `charge-${t.id}`,
+            unit: t,
+            label: `Charge ${ARC_SHOWN[c.arc] ?? ''}${pct}`,
+            className: 'charge-target',
+            why: `${u.name} declares a charge against ${t.name}: it needs ${c.needed.toFixed(1)}" and has Movement ${c.M}" + the highest of 2D6${c.swift ? ' and Swiftstride' : ''} — ${pct} chance to arrive. Otherwise a failed charge.`,
+            onPress: () => this.down(centre(t), t)
+          }
+        })
     },
     down (p, t) {
       if (!t || t.side === u.side) return
@@ -644,10 +660,23 @@ function moveMode (ui, u, march, randomMove = false, fly = false, commit = null)
   // one (Wheel, Forward…) lets the mouse size it; a second left-click on the table carries on
   // with the same kind of step.
   let held = false
+  // a wheel turned with the turn keys or the Wheel left / right pips: then the mouse no longer sizes it, so reaching for
+  // a pip does not swing it back
+  let wheelKeyed = false
+  const WHEEL_STEP = Math.PI / 36 // 5 degrees a press
   // what each control does: the side panel's buttons and the pips over the ghost press the same ones
   const kindsNow = () => random != null || march ? ['forward', 'wheel'] : u.formation === 'skirmish' ? ['free'] : ['forward', 'wheel', 'back', 'side']
   const turnsAllowed = () => !march && random == null && u.formation !== 'skirmish'
-  const chooseKind = k => { if (current) plan.push(current); current = null; kind = k; held = false; status() }
+  const chooseKind = k => { if (current) plan.push(current); current = null; kind = k; held = false; wheelKeyed = false; status() }
+  // one press of a turn key or a wheel pip: the wheel swings 5 degrees right (+) or left (-), within the movement left
+  const nudgeWheel = dir => {
+    if (kind !== 'wheel' || held) return
+    wheelKeyed = true
+    const a = (current?.type === 'wheel' ? current.angle : 0) + dir * WHEEL_STEP
+    current = { type: 'wheel', angle: Math.max(-Math.PI, Math.min(Math.PI, a)) }
+    clampToAllowance(base().c)
+    status()
+  }
   const turn = q => { if (current) plan.push(current); current = null; plan.push({ type: 'turn', quarters: q }); held = true; status() }
   const quickTurn = () => { if (current) plan.push(current); current = { type: 'quickTurn', angle: 0 }; kind = 'quickTurn'; held = false; status() }
   const redress = () => { if (current) plan.push(current); current = { type: 'redress', files: filesOf(u) }; kind = 'redress'; held = false; status() }
@@ -762,6 +791,7 @@ function moveMode (ui, u, march, randomMove = false, fly = false, commit = null)
       } else if (kind === 'forward') current = { type: 'forward', d: Math.max(0, dot(rel, f)) }
       else if (kind === 'back') current = { type: 'back', d: Math.max(0, -dot(rel, f)) }
       else if (kind === 'side') current = { type: 'side', d: dot(rel, r) }
+      else if (kind === 'wheel' && wheelKeyed) return
       else if (kind === 'wheel') {
         // the mouse to the unit's right wheels right (pivot on the front-right corner), to its
         // left wheels left; the front swings round to point at the mouse
@@ -797,6 +827,14 @@ function moveMode (ui, u, march, randomMove = false, fly = false, commit = null)
           pip('hold', 'Hold', () => this.down(), near)
         ]
       }
+      // while a wheel is being sized: swing it 5 degrees a press, then Hold fixes it
+      if (kind === 'wheel' && !held) {
+        return [
+          pip('wl', '◀ Wheel left', () => nudgeWheel(-1), near, { why: 'Swing the front 5° to the left (or Q).' }),
+          pip('wr', 'Wheel right ▶', () => nudgeWheel(1), near, { why: 'Swing the front 5° to the right (or E).' }),
+          pip('whold', 'Hold', () => this.down(), near, { why: 'Fix the wheel here and choose the next step (or left-click).' })
+        ]
+      }
       if (!held) return []
       const words = { free: 'Free move', forward: 'Forward', wheel: 'Wheel', back: 'Back', side: 'Sideways' }
       const why = { free: 'Move freely: the centre follows the mouse (Q / E to face).', forward: 'Straight ahead, sized with the mouse.', wheel: 'Wheel: the mouse to the right or left swings the front round.', back: 'Backwards at half rate.', side: 'Sideways at half rate.' }
@@ -817,12 +855,16 @@ function moveMode (ui, u, march, randomMove = false, fly = false, commit = null)
     key (e) {
       // Ctrl+Z takes back the last step of the move being made (the Undo step button)
       if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) { e.preventDefault?.(); undo(); return }
-      if (kind === 'free' && (e.key === 'q' || e.key === 'Q' || e.key === 'e' || e.key === 'E')) {
+      if (kind === 'wheel' && !held && (isKey(e, 'turnLeft') || isKey(e, 'turnRight'))) {
+        nudgeWheel(isKey(e, 'turnLeft') ? -1 : 1)
+        return true // (used: the battle screen does not zoom with it)
+      }
+      if (kind === 'free' && (isKey(e, 'turnLeft') || isKey(e, 'turnRight'))) {
         freeTurned = true
-        freeFacing += (e.key.toLowerCase() === 'q' ? -1 : 1) * Math.PI / 12
+        freeFacing += (isKey(e, 'turnLeft') ? -1 : 1) * Math.PI / 12
         if (current) current = { ...current, facing: freeFacing }
         status()
-        return
+        return true
       }
       if (kind === 'redress' && current) {
         if (e.key === '[') current.files = Math.max(filesOf(u) - 5, Math.max(1, current.files - 1))
@@ -894,17 +936,52 @@ function reformMode (ui, u, free = false) {
 // ---------- shooting ----------
 function shootMode (ui, u, weapon = null) {
   const game = ui.game
+  // the target whose Multiple Shots choice is open, kept on the screen (the quick Shoot pips make this mode afresh)
+  const choosing = () => ui.shootChoice?.unit === u.id && ui.game.sub === 'shoot' ? ui.shootChoice.target : null
+  const setChoosing = id => { ui.shootChoice = id == null ? null : { unit: u.id, target: id }; ui.renderPips?.() }
   return {
+    cursor: 'cross',
     enter () {
       const ts = shootingTargets(game, u)
       ui.board.setHighlights(new Map(ts.map(t => [t.unit.id, 0x7fe07f])))
       ui.ask(`${u.name}: click a target${isWarMachine(u) && machineWeapon(u)?.kind === 'cannon' ? ' unit (aims 5" short of it) or click the ground to aim at that point' : ''}. ${ts.length ? ts.map(t => `${t.unit.name} ${t.distance.toFixed(1)}"${t.long ? ' (long range)' : ''}`).join(', ') : 'No target in range and in sight.'}`, [['Cancel', () => { ui.setMode(null); render(ui) }]])
     },
-    // a Shoot pip over each target in range and in sight (ui/pips.js); pressing one is clicking that unit
+    // a Shoot pip over each target in range and in sight (ui/pips.js), saying what the shot needs to hit before it is
+    // chosen; pressing it shoots. A weapon with Multiple Shots: pressing it offers every shot, one shot, or Cancel.
     pips () {
-      return shootingTargets(game, u).map(t => ({ key: `shoot-${t.unit.id}`, unit: t.unit, label: `Shoot ${t.distance.toFixed(1)}"${t.long ? ' long' : ''}`, why: `${u.name} shoots at ${t.unit.name}, ${t.distance.toFixed(1)}" away${t.long ? ' (long range)' : ''}.`, onPress: () => this.down(centre(t.unit), t.unit) }))
+      const needWords = n => n >= 10 ? 'cannot hit' : n > 6 ? `${n}+ (6 then ${n - 3}+)` : `${Math.max(2, n)}+`
+      const out = []
+      for (const t of shootingTargets(game, u)) {
+        const dist = `${t.distance.toFixed(1)}"`
+        const pv = shotPreview(game, u, t.unit, weapon)
+        if (!pv) {
+          out.push({ key: `shoot-${t.unit.id}`, unit: t.unit, label: `Shoot ${dist}${t.long ? ' long' : ''}`, why: `${u.name} shoots at ${t.unit.name}, ${dist} away${t.long ? ' (long range)' : ''}.`, onPress: () => this.down(centre(t.unit), t.unit) })
+          continue
+        }
+        if (pv.multipleShots && choosing() !== t.unit.id) {
+          if (choosing() != null) continue // (while another target's choice is open, only that one's pips)
+          out.push({ key: `shoot-${t.unit.id}`, unit: t.unit, label: `Shoot · ${dist}`, why: `${u.name} shoots ${pv.weapon} at ${t.unit.name}, ${dist} away. It has Multiple Shots: press to choose ×${pv.multipleShots} or ×1.`, onPress: () => setChoosing(t.unit.id) })
+          continue
+        }
+        if (choosing() != null && choosing() !== t.unit.id) continue
+        if (pv.multipleShots) out.push({ key: `shoot-${t.unit.id}-cancel`, unit: t.unit, label: 'Cancel', className: 'ready-pip', why: 'Choose another target.', onPress: () => setChoosing(null) })
+        for (const many of pv.multipleShots ? [true, false] : [null]) {
+          const p2 = many ? shotPreview(game, u, t.unit, weapon, { multiple: true }) : pv
+          const mods = p2.mods.length ? p2.mods.map(([k, v]) => `${k} ${v > 0 ? '+' : ''}${v}`).join(', ') : 'no modifiers'
+          const times = many === true ? `×${p2.multipleShots} shots · ` : many === false ? '×1 shot · ' : ''
+          out.push({
+            key: `shoot-${t.unit.id}-${many}`,
+            unit: t.unit,
+            label: `Shoot ${times}hits on ${needWords(p2.need)} · ${dist}`,
+            why: `${u.name} shoots ${p2.weapon}${many === true ? ` ${p2.multipleShots} times each (Multiple Shots)` : many === false ? ' once each' : ''} at ${t.unit.name}, ${dist} away: ${p2.models} model${p2.models === 1 ? '' : 's'} in range, ${mods}: needs ${needWords(p2.need)}${p2.longNeed ? `, ${needWords(p2.longNeed)} for those at long range` : ''}. Press to shoot.`,
+            onPress: () => this.down(centre(t.unit), t.unit, many)
+          })
+        }
+      }
+      return out
     },
-    async down (p, t) {
+    async down (p, t, multiple = null) {
+      ui.shootChoice = null
       // a cannon may aim at a point on the ground: click the ground
       // and it fires at that point, towards the enemy unit nearest to it
       const cannon = (isWarMachine(u) || weapon === 'machine') && machineWeapon(u)?.kind === 'cannon'
@@ -916,7 +993,7 @@ function shootMode (ui, u, weapon = null) {
       if (!t || t.side === u.side) return
       ui.setMode(null)
       ui.clearAsk()
-      await shoot(game, u, t, ui.askAsync, { point, weapon })
+      await shoot(game, u, t, ui.askAsync, { point, weapon, multiple })
       // the arrows and the breath land before the casualties are taken off the table (view/shotFx.js)
       await ui.board?.settle?.()
       const ls = game.lastShot
@@ -931,11 +1008,37 @@ function shootMode (ui, u, weapon = null) {
   }
 }
 
+// THE SHOOT PIPS STRAIGHT AWAY: a selected unit that can shoot, with one way of shooting, shows a Shoot pip over every
+// target as soon as it is picked (ui/pips.js); pressing one fires, with no Shoot button first.
+export function quickShootPips (ui, u) {
+  if (ui.game.sub !== 'shoot' || u.side !== ui.game.active || !canShoot(ui.game, u).ok) return []
+  if (!isWarMachine(u) && weaponChoices(u).length > 1) return []
+  if (isWarMachine(u) && machineWeapon(u)?.kind === 'cannon') return [] // (a cannon may aim at the ground: through Shoot…)
+  return shootMode(ui, u).pips()
+}
+
 // ---------- a character joining a unit ----------
+// Every friendly unit it may join is lit green with a gold Join pip over it and a button in the panel; the others are
+// greyed, and the panel says why the nearest of them cannot be joined (rules/joining.js canJoin).
 function joinMode (ui, c) {
   const game = ui.game
+  const friends = () => onTable(game).filter(h => h.side === c.side && h !== c && !h.status.joinedTo)
+  const joinable = () => friends().filter(h => canJoin(game, c, h).ok)
   return {
-    enter () { ui.ask(`${c.name}: click a friendly unit within ${movementOf(c)}" to join it.`, [['Cancel', () => { ui.setMode(null); render(ui) }]]) },
+    enter () {
+      const ok = joinable()
+      ui.board.setHighlights(new Map(friends().map(h => [h.id, ok.includes(h) ? 0x7fe07f : 0x777777])))
+      const near = friends().filter(h => !ok.includes(h)).sort((a, b) => distanceBetween(c, a) - distanceBetween(c, b))[0]
+      const why = near ? ` (${near.name}: ${canJoin(game, c, near).reason})` : ''
+      const text = ok.length
+        ? `${c.name} (Movement ${movementOf(c)}"): pick a unit to join — a gold Join pip over each one it can reach, or a button below.`
+        : `${c.name} cannot join any unit now${why}.`
+      ui.ask(text, [...ok.map(h => [`Join ${h.name} (${distanceBetween(c, h).toFixed(1)}")`, () => this.down(centre(h), h)]), ['Cancel', () => { ui.setMode(null); render(ui) }]])
+    },
+    pips () {
+      return joinable().map(h => ({ key: `join-${h.id}`, unit: h, label: 'Join', className: 'join-target', why: `${c.name} joins ${h.name}.`, onPress: () => this.down(centre(h), h) }))
+    },
+    leave () { ui.board.setHighlights(new Map()) },
     down (p, host) {
       if (!host || host === c) return
       const r = join(game, c, host)
@@ -953,6 +1056,8 @@ function startCast (ui, w, s, bound = null) {
   if (ui.busy) return
   const ctx = {
     ...spellEffects,
+    dispelFx: async (caster, spell) => { await ui.board?.dispelSpellFx?.({ caster, spell }) },
+    fizzleFx: async (caster, spell) => { await ui.board?.fizzleSpellFx?.({ caster, spell }) },
     // (the spell is drawn first, view/spellFx.js, and worked out as it strikes: the dead fall when it lands)
     resolve: async (g, caster, spell, target, c) => {
       await ui.board?.castSpellFx?.({ caster, spell, target, perfect: !!c?.perfect })
@@ -997,6 +1102,8 @@ function startCast (ui, w, s, bound = null) {
     const range = vortexPointOk(game, w, s, centre(from)).range
     const cancel = () => { if (w.wizard) w.wizard.rangeBonus = 0; ui.setMode(null); ui.clearAsk(); render(ui) }
     ui.setMode({
+      cursor: 'wand',
+      pips () { return [{ key: 'cast-cancel', unit: from, label: 'Cancel', className: 'ready-pip', why: 'Do not cast it now.', onPress: cancel }] },
       enter () { ui.ask(`${w.name}: click where the ${s.name} template goes (its centre within ${range}" of ${w.name}; not on any model).`, [['Cancel', cancel]]); ui.board.setCircles([{ at: centre(from), r: range, colour: 0x80c0ff }]) },
       down (p) {
         const ok = vortexPointOk(game, w, s, p)
@@ -1023,6 +1130,9 @@ function startCast (ui, w, s, bound = null) {
   const giveUp = () => { if (w.wizard) w.wizard.rangeBonus = 0; ui.setMode(null); ui.clearAsk(); render(ui) }
   if (!ts.length) { if (w.wizard) w.wizard.rangeBonus = 0; say(game, 'bad', `${s.name}: no target in range and in ${w.name}'s vision arc.`); return }
   ui.setMode({
+    cursor: 'wand',
+    // a pip over each target, and Cancel over the caster
+    pips () { return [...ts.map(t => ({ key: `cast-${t.id}`, unit: t, label: `Cast ${s.name}`, why: `${w.name} casts ${s.name} at ${t.name}.`, onPress: () => this.down(centre(t), t) })), { key: 'cast-cancel', unit: hostOf(game, w) || w, label: 'Cancel', className: 'ready-pip', why: 'Do not cast it now.', onPress: giveUp }] },
     enter () {
       ui.board.setHighlights(new Map(ts.map(t => [t.id, 0x80c0ff])))
       ui.ask(`${w.name}: click the target for ${s.name} (${s.range}${w.wizard?.rangeBonus ? ` + ${w.wizard.rangeBonus}" magnified` : ''}). ${ts.map(t => t.name).join(', ')}`, [['Cancel', giveUp]])
@@ -1061,18 +1171,23 @@ function releaseMode (ui, mob) {
 export function vanguardStage (ui, done) {
   const game = ui.game
   const step = () => {
-    if (!game.vanguard) { done(); return }
+    if (!game.vanguard) { ui.vanguardPips = null; done(); return }
     const side = game.vanguard.turn
     const us = vanguardUnits(game, side)
-    ui.ask(`${sideName(game, side)}: a Vanguard move (no march). Which unit?`, us.flatMap(u => [
-      [`Move ${u.name}`, () => {
-        ui.select(u)
-        const commit = plan => vanguardMove(game, u, plan)
-        commit.after = step
-        ui.setMode(moveMode(ui, u, false, false, false, commit))
-      }],
-      [`${u.name}: stay`, () => { vanguardPass(game, u); step() }]
-    ]))
+    const move = u => () => {
+      ui.vanguardPips = null
+      ui.select(u)
+      const commit = plan => vanguardMove(game, u, plan)
+      commit.after = step
+      ui.setMode(moveMode(ui, u, false, false, false, commit))
+    }
+    const stay = u => () => { ui.vanguardPips = null; vanguardPass(game, u); step() }
+    // (the same two choices as pips over each Vanguard unit, ui/pips.js)
+    ui.vanguardPips = !extraOn('vanguardPips') ? null : us.flatMap(u => [
+      { key: `vg-move-${u.id}`, unit: u, label: 'Vanguard move', why: `${u.name}: its Vanguard move, no march.`, onPress: move(u) },
+      { key: `vg-stay-${u.id}`, unit: u, label: 'Stay', className: 'ready-pip', why: `${u.name} makes no Vanguard move.`, onPress: stay(u) }
+    ])
+    ui.ask(`${sideName(game, side)}: a Vanguard move (no march). Which unit?`, us.flatMap(u => [[`Move ${u.name}`, move(u)], [`${u.name}: stay`, stay(u)]]))
     ui.refresh()
   }
   step()

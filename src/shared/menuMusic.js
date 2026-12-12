@@ -33,6 +33,7 @@ const START = import.meta.glob('../../sound_screen/start screen/*.mp3', { query:
 const named = file => Object.entries(START).find(([path]) => path.endsWith('/' + file))?.[1] ?? null
 const songUrl = named('Alien StruggleMain.mp3')
 const quietUrl = named('Alien Struggle.mp3')
+import { setLevel, levelOf } from './volume.js'
 import { menuMusicOn } from './theme.js'
 
 const VOLUME = 0.6
@@ -202,7 +203,7 @@ function playLoop (onPlaying = null) {
   if (loop || !menuMusicOn() || typeof Audio === 'undefined' || !quietUrl) return false
   const audio = new Audio(quietUrl)
   audio.loop = true
-  audio.volume = 0
+  setLevel(audio, 0)
   let ramp = null
   let stopped = false
   let playing = false
@@ -214,11 +215,11 @@ function playLoop (onPlaying = null) {
   // squared on the way up, as every fade here: the ear hears loudness roughly that way
   function rampTo (target, seconds = CROSSFADE) {
     if (ramp !== null) clearInterval(ramp)
-    const from = audio.volume
+    const from = levelOf(audio)
     const t0 = performance.now()
     ramp = setInterval(() => {
       const f = Math.min(1, (performance.now() - t0) / 1000 / seconds)
-      audio.volume = from + (target - from) * f * f
+      setLevel(audio, from + (target - from) * f * f)
       if (f >= 1) { clearInterval(ramp); ramp = null }
     }, 50)
   }
@@ -289,7 +290,7 @@ function newMenuMusic ({ hold = false, keys = FIRST, once = false, onEnd = null,
   const t0 = performance.now()
 
   if (sound) {
-    song.volume = 0
+    setLevel(song, 0)
     // NOT `loop = true`: a looping element never fires `ended`, and the end of the first
     // play is where its day and night hand over to the repeats'.
     song.addEventListener('ended', () => {
@@ -319,7 +320,7 @@ function newMenuMusic ({ hold = false, keys = FIRST, once = false, onEnd = null,
     const from = performance.now()
     fade = setInterval(() => {
       const f = first ? Math.min(1, (performance.now() - from) / 1000 / FADE_IN) : 1
-      song.volume = VOLUME * f * f
+      setLevel(song, VOLUME * f * f)
       if (f >= 1) { clearInterval(fade); fade = null }
     }, 50)
   }
@@ -365,11 +366,11 @@ function newMenuMusic ({ hold = false, keys = FIRST, once = false, onEnd = null,
     if (!song || stopped) return stop()
     if (fade !== null) clearInterval(fade)
     removeGesture()
-    const from = song.volume
+    const from = levelOf(song)
     const t0 = performance.now()
     fade = setInterval(() => {
       const f = Math.min(1, (performance.now() - t0) / 1000 / seconds)
-      song.volume = from * (1 - f) * (1 - f)
+      setLevel(song, from * (1 - f) * (1 - f))
       if (f >= 1) stop()
     }, 50)
   }

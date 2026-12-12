@@ -363,6 +363,30 @@ export function createShotFx (layer, { ppi }) {
     })
   }
 
+  // A BOLT THROUGH THE RANKS (rules/warMachines.js boltThrower): it flies to the first rank, then on
+  // through each rank it pierces, a burst at each model it strikes, and stops at the last one — where a model was not slain, or
+  // the unit ran out of ranks. `path`: the middle model of each rank reached, in order.
+  function pierce ({ shooter, weapon, key, path = [], stopped = false }) {
+    if (!path.length || isDead(shooter)) return
+    const kind = missileOf(weapon, key) || 'bolt'
+    const from = spots(shooter)[0]
+    if (!from) return
+    let t = clock
+    let at = from
+    path.forEach((p, i) => {
+      const dur = fly(kind, at, p, t, stopped && i === path.length - 1, {}) // (it sticks only where it stopped)
+      t += dur
+      puff(p, { kind: 'dust', r: 0.55 + 0.1 * (path.length - i), start: t, dur: 420 })
+      at = p
+    })
+    // (through the last rank and out the back when nothing stopped it)
+    if (!stopped && path.length >= 1) {
+      const last = path[path.length - 1]; const prev = path.length > 1 ? path[path.length - 2] : from
+      const dx = last.x - prev.x; const dy = last.y - prev.y; const len = Math.hypot(dx, dy) || 1
+      fly(kind, last, { x: last.x + dx / len * 2, y: last.y + dy / len * 2 }, t, false, {})
+    }
+  }
+
   // A CANNON (rules/warMachines.js cannonFire): the flash and smoke at the muzzle, the ball out to where it strikes
   // (a burst of earth), then its bounce along the ground to where it stops, kicking up dust.
   function cannon ({ shooter, from, strike, end }) {
@@ -472,6 +496,7 @@ export function createShotFx (layer, { ppi }) {
     play (e) {
       try {
         if (e.kind === 'volley') volley(e)
+        else if (e.kind === 'pierce') pierce(e)
         else if (e.kind === 'cannon') cannon(e)
         else if (e.kind === 'lob') lob(e)
         else if (e.kind === 'breath') { pending++; breath(e).catch(err => { console.error('shotFx', err); (globalThis.__shotFxErrors ??= []).push(String(err?.stack || err)) }).finally(() => { pending-- }) }

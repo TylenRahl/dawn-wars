@@ -19,6 +19,7 @@
 // id, and `host.joined` lists the characters. A joined character is off the table for targeting
 // and blocking (game.js onTable) and follows its host's position (syncJoined).
 
+import { clumsy } from './troops.js'
 import { unmadeJoinProblem } from './unmade.js'
 import { undeadJoinProblem } from './vampires.js'
 import { elfJoinProblem } from './highelves.js'
@@ -68,6 +69,11 @@ export function canJoin (game, c, host, { deploying = false } = {}) {
   if (itemFlag(c, 'noJoin', { personal: true })) return { ok: false, reason: `${c.name} rides a Flying Carpet: it cannot join a unit` }
   // King of the Slayer Hold: Durnak may join Kingshammers or Slayers, though no Loner
   const ungrim = hasRule(c, 'King of the Slayer Hold') && /^(kingshammers|slayers)/.test(host.entryId || '')
+  // Clumsy (chapter 2): only a character who is also Clumsy joins monstrous troops
+  // (Konrad, as General, may join his Mercenaries whatever they are: his own rule)
+  if (clumsy(host) && !clumsy(c) && !(c.isGeneral && hasRule(c, 'Mercenary Commander'))) return { ok: false, reason: `${host.name} are Clumsy: only a character who is also Clumsy may join them` }
+  // Weave-spawned: such a character joins only a Weave-spawned unit, and the other way round
+  if (hasRule(c, 'Weave-spawned') !== hasRule(host, 'Weave-spawned')) return { ok: false, reason: hasRule(c, 'Weave-spawned') ? `${c.name} is Weave-spawned: it joins only a Weave-spawned unit` : `${host.name} is Weave-spawned: only a Weave-spawned character may join it` }
   if (!ungrim && hasRule(c, 'Loner') !== hasRule(host, 'Loner')) return { ok: false, reason: hasRule(c, 'Loner') ? `${c.name} is a Loner` : `${host.name} are Loners: only a Loner character may join them` }
   // Fly: a character that can Fly joins only a unit that can, and vice versa
   if (hasRule(c, 'Fly') !== hasRule(host, 'Fly')) return { ok: false, reason: hasRule(c, 'Fly') ? 'a flying character joins only a unit that can Fly' : 'a character that cannot Fly cannot join a unit that can' }

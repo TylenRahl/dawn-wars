@@ -428,6 +428,66 @@ export function createSpellFx (layer, { ppi, game }) {
   }
 
   // a cast: returns a promise that resolves when the spell STRIKES (the engine then works it out)
+  // A SPELL DISPELLED: its power gathers at the caster in the lore's colours as for a cast; then a pale counter-bolt from
+  // the Wizard who dispelled it (if one did) meets it, and it bursts inward and fades — it never reaches its target.
+  function dispel ({ caster, spell, by = null }) {
+    const L = spellLook(spell)
+    const from = placeOf(caster)
+    if (!from) return Promise.resolve()
+    const pale = { ...L, colour: 0xe8f0ff, glow: 0xffffff, motif: 'arcane' }
+    const start = clock
+    const gatherMs = 380
+    gather(from.at, L, start, gatherMs, Math.max(1.2, Math.min(2.5, from.r)))
+    const d = by ? placeOf(by) : null
+    let hit = gatherMs
+    if (d && d.at && (d.at.x !== from.at.x || d.at.y !== from.at.y)) hit += bolt(d.at, from.at, pale, start + gatherMs)
+    else hit += 120
+    burst(from.at, pale, start + hit, Math.max(1.2, from.r), { dur: 450, n: 14 })
+    burst(from.at, L, start + hit, Math.max(1, from.r), { inward: true, dur: 600, n: 16 })
+    return new Promise(res => {
+      const at = start + hit + 300
+      fx.push({ update (now) { if (now >= at) { res(); return false } return true } })
+      setTimeout(res, 2000)
+    })
+  }
+  // A SPELL NOT CAST: the power gathers at the caster
+  // as for a cast, then gutters: sparks drop away, grey smoke rises and a red cross marks the failure.
+  function fizzle ({ caster, spell }) {
+    const L = spellLook(spell)
+    const from = placeOf(caster)
+    if (!from) return Promise.resolve()
+    const start = clock
+    const gatherMs = 380
+    const r0 = Math.max(1.2, Math.min(2.5, from.r))
+    gather(from.at, L, start, gatherMs, r0)
+    const r = rng(++serial * 15485863)
+    const sparks = Array.from({ length: 22 }, () => ({ a: r() * Math.PI * 2, v: 0.4 + r() * 0.9, seed: r() }))
+    const smoke = Array.from({ length: 7 }, () => ({ x: (r() - 0.5) * 1.6, y: (r() - 0.5) * 0.8, late: r() * 0.3 }))
+    const { at } = from
+    effect(start + gatherMs, (g, now) => {
+      const k = (now - start - gatherMs) / 1000
+      if (k >= 1) return false
+      const s = size()
+      for (const p of smoke) {
+        const q = Math.max(0, k - p.late) / (1 - p.late)
+        if (q > 0) g.circle(at.x + p.x * r0 * (0.6 + q), at.y + p.y * r0 - q * 2.2 * s, s * (0.5 + 1.3 * q)).fill({ color: 0x6a666a, alpha: 0.6 * (1 - q) })
+      }
+      for (const p of sparks) {
+        const d = r0 * p.v * ease(Math.min(1, k * 2))
+        const x = at.x + Math.cos(p.a) * d; const y = at.y + Math.sin(p.a) * d * 0.5 + 3 * k * k * (0.5 + p.seed)
+        g.circle(x, y, s * 0.18 * (1 - k)).fill({ color: k < 0.35 ? L.glow : L.colour, alpha: 1 - k })
+      }
+      if (k > 0.15) {
+        const c = s * 0.9; const al = k < 0.7 ? 1 : (1 - k) / 0.3
+        for (const [w, colour] of [[0.45, 0x1a0808], [0.24, 0xe0483a]]) g.moveTo(at.x - c, at.y - c).lineTo(at.x + c, at.y + c).moveTo(at.x + c, at.y - c).lineTo(at.x - c, at.y + c).stroke({ width: w * s, color: colour, alpha: al })
+      }
+    })
+    return new Promise(res => {
+      const at = start + gatherMs + 650
+      fx.push({ update (now) { if (now >= at) { res(); return false } return true } })
+      setTimeout(res, 2000)
+    })
+  }
   function cast ({ caster, spell, target, perfect = false }) {
     const L = spellLook(spell)
     const from = placeOf(caster)
@@ -470,6 +530,8 @@ export function createSpellFx (layer, { ppi, game }) {
 
   return {
     tick,
+    dispel (e) { try { return dispel(e) } catch (err) { console.error('spellFx', err); return Promise.resolve() } },
+    fizzle (e) { try { return fizzle(e) } catch (err) { console.error('spellFx', err); return Promise.resolve() } },
     cast (e) { try { return cast(e) } catch (err) { console.error('spellFx', err); (globalThis.__spellFxErrors ??= []).push(String(err?.stack || err)); return Promise.resolve() } },
     settle (cap = 2500) {
       if (!fx.length) return Promise.resolve()

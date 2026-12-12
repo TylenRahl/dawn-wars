@@ -268,6 +268,35 @@ export function chargeRoll (game, u, { difficult = false } = {}) {
 // (Unmade of Rapture: +1" to its maximum charge range)
 export const maxChargeRange = (u, game = null) => Math.max(movementOf(u), flyMovement(u)) + 6 + (raptureSpeed(u) ? 1 : 0) + (hasRule(u, 'Swiftstride') ? 3 : 0) + (firstToTheFray(u) ? 3 : 0) + ((u.items || []).includes('battle-hunger') ? 2 : 0) + (game && inAura(game, 'comeOnYouLadz', u) ? 3 : 0) + (itemFlag(u, 'bigRuckBanner') ? 3 : 0) + (u.status.battleHowl ? 3 : 0) + ([u, ...(u.joined || [])].some(x => itemFlag(x, 'impetuousKnight', { personal: true })) ? 3 : 0)
 
+// HOW LIKELY A CHARGE IS TO ARRIVE, for the Charge pip, worked out over every way the dice can fall: the Movement, the
+// highest of 2D6 (the lowest through difficult ground), and Swiftstride's extra D6. Bonuses rolled on top and re-rolls
+// are left out, so the real chance is never lower. Rolls nothing. Returns { chance (0 to 1), needed, M, swift, arc } or
+// null.
+export function chargeChance (game, u, t) {
+  if (!t) return null
+  const c = canDeclareCharge(game, u, t)
+  if (!c.ok) return null
+  const { needed } = chargeDistance(u, t, c.arc)
+  const ground = chargePathTerrain(game, u, contactPlacement(u, t, c.arc))
+  const groundM = ground.difficult && !hasRule(u, 'Move Through Cover') ? Math.max(1, movementOf(u) - 1) : movementOf(u)
+  const flies = flyMovement(u) > 0 && (flyMovement(u) >= groundM || ground.impassable || ground.difficult)
+  const difficult = !flies && ground.difficult
+  const M = flies ? flyMovement(u) : groundM
+  const swift = hasRule(u, 'Swiftstride')
+  // (a charge that fails whatever the dice: in Marching Column, or with impassable ground in the way)
+  if (isMarchingColumn(u) || (!flies && ground.impassable)) return { chance: 0, needed, M, swift, arc: c.arc }
+  let hit = 0; let all = 0
+  for (let a = 1; a <= 6; a++) {
+    for (let b = 1; b <= 6; b++) {
+      for (let x = 1; x <= (swift ? 6 : 1); x++) {
+        all++
+        if (M + (difficult ? Math.min(a, b) : Math.max(a, b)) + (swift ? x : 0) + 1e-6 >= needed) hit++
+      }
+    }
+  }
+  return { chance: hit / all, needed, M, swift, arc: c.arc }
+}
+
 // Resolve one declared charge. `react` is the target's reaction, already declared.
 export function resolveCharge (game, u) {
   const from = { pos: { ...u.pos }, facing: u.facing }

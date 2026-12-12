@@ -59,7 +59,7 @@ import { fleeFrom, fleeMove, reformToFace } from './charge.js'
 import { machineShoot, isWarMachine, machineTargets } from './warMachines.js'
 import { effectsOn, inAura, spellHits } from './spells.js'
 import { onHill } from './terrain.js'
-import { unitMass } from './troops.js'
+import { unitMass, beneathNotice } from './troops.js'
 
 export function canShoot (game, u, weapon = null) {
   if (u.status.removed || isDead(u)) return { ok: false, reason: 'it is gone' }
@@ -128,7 +128,7 @@ function shooters (game, u, t, w, standAndShoot) {
   // Firing Platform / Split Profile Chariots: every chariot's
   // crew shoot, in any direction; each chariot in range shoots with its whole crew
   if (hasCrewPlatform(u)) {
-    const crew = u.crew?.[0]?.count || 1
+    const crew = shootingCrew(u)?.count || 1
     const d = distanceBetween(u, t)
     if (!standAndShoot && d > w.range) return { n: 0, long: 0, volley: 0 }
     const n = modelCount(u) * crew
@@ -213,7 +213,7 @@ export function rollToHit (game, n, need, { bs = 3, rerollMisses = false, firstN
   return { dice, hits, text: text + onesNote }
 }
 
-export async function shoot (game, u, t, ask, { standAndShoot = false, point = null, weapon = null } = {}) {
+export async function shoot (game, u, t, ask, { standAndShoot = false, point = null, weapon = null, multiple = null } = {}) {
   game.lastShooter = u // (Curse of the Necropolis: whose attack slew it — tombkings.js)
   if (isWarMachine(u)) {
     const c = canShoot(game, u)
@@ -249,17 +249,18 @@ export async function shoot (game, u, t, ask, { standAndShoot = false, point = n
   const w = (choice?.startsWith('ranged:') && rangedWeaponsOf(u).find(x => x.key === choice.slice(7))) || rangedWeaponsOf(u)[0]
   if (!w) { say(game, 'bad', `${u.name} has nothing to shoot with.`); return }
   u.status.shot = true
-  const lost = await shootWeapon(game, u, t, ask, w, s, { standAndShoot })
+  const lost = await shootWeapon(game, u, t, ask, w, s, { standAndShoot, multiple })
   // Stand & Shoot wounds count towards the Melee Outcome (Unsaved Wounds Inflicted)
   if (standAndShoot) t.status.standShootWounds = (t.status.standShootWounds || 0) + (lost || 0)
   if (!standAndShoot) afterShooting(game, t, u)
 }
 
-// One weapon's volley. `one`: a single crew member shoots it (a War Wagon's assorted weapons).
-async function shootWeapon (game, u, t, ask, w, s, { standAndShoot = false, one = false } = {}) {
-  const sh0 = shooters(game, u, t, w, standAndShoot)
-  const sh = one ? { n: sh0.n ? 1 : 0, long: sh0.long ? 1 : 0 } : sh0
-  if (!sh.n) { say(game, 'bad', `${u.name}: no model is in range of ${t.name}${one ? ` with its ${w.name}` : ''}.`); return 0 }
+// The crew who shoot a chariot's or howdah's weapons (not those added only to fight, units.js meleeOnly)
+const shootingCrew = u => u.crew?.find(c => !c.meleeOnly)
+
+// The shooter's Ballistic Skill and every modifier to Hit that does not depend on the range or on how many shots are
+// fired. Used by the volley below and by the Shoot pip's preview.
+export function toHitModifiers (game, u, t, w, s, { standAndShoot = false } = {}) {
   // Blunderbuss: no negative modifiers for long range, Multiple Shots or Stand & Shoot
   const blunder = w.key === 'blunderbuss'
   const moved = !standAndShoot && (u.status.moved || u.status.countsAsMoved || u.status.reformed)
@@ -268,7 +269,7 @@ async function shootWeapon (game, u, t, ask, w, s, { standAndShoot = false, one 
   // (dwarfs.js: an Entrenched unit is behind partial cover at least)
   // (Blood vulture: Ignores Cover)
   const cover = hasRuleW(w, 'Ignores Cover') || hasRule(u, 'Ignores Cover') ? 0 : soot || itemFlag(t, 'disguise') ? -2 : s.visibleFraction >= 1 ? (t.status.entrenched ? -1 : 0) : s.visibleFraction >= 0.5 ? -1 : -2
-  const bs = (hasCrewPlatform(u) ? u.crew?.[0]?.profile.BS : (alive(u).find(m => m.role === 'rank') || alive(u)[0]).profile.BS) ?? 3
+  const bs = (hasCrewPlatform(u) ? shootingCrew(u)?.profile.BS : (alive(u).find(m => m.role === 'rank') || alive(u)[0]).profile.BS) ?? 3
   const mods = []
   // Ponderous (-2 for moving), Quick Shot (no moving penalty)
   if (moved && !hasRuleW(w, 'Move & Shoot') && !hasRuleW(w, 'Quick Shot') && !hasRule(u, 'Quick Shot') && !hasRule(u, 'Move & Shoot')) mods.push(['moved', hasRuleW(w, 'Ponderous') ? -2 : -1])
@@ -289,13 +290,49 @@ async function shootWeapon (game, u, t, ask, w, s, { standAndShoot = false, one 
   if ([t, ...(t.joined || []).filter(c => !c.status?.removed)].some(c => itemFlag(c, 'splendour', { personal: true }))) mods.push(['Diabolic Splendour', -1])
   if (cover === -1) mods.push(['partial cover', -1])
   if (cover === -2) mods.push(['full cover', -2])
+  return { bs, mods }
+}
+
+// WHAT A SHOT WOULD NEED, for the Shoot pip, before anything is rolled: { need, longNeed (past half range, or null),
+// bs, mods, models, weapon, multipleShots: 'N' | 'D3' | null }, or null for a shot with rules of its own (war machines,
+// crews, breath).
+export function shotPreview (game, u, t, weaponId = null, { multiple = false } = {}) {
+  if (isWarMachine(u) || hasCrewPlatform(u) || (weaponId && !weaponId.startsWith('ranged:'))) return null
+  const first = weaponChoices(u)[0]
+  if (!weaponId && first && !first.id.startsWith('ranged:')) return null
+  const ws = rangedWeaponsOf(u)
+  const w = (weaponId && ws.find(x => x.key === weaponId.slice(7))) || ws[0]
+  if (!w || w.template || w.breath) return null
+  const s = sightTo(game, u, t)
+  if (!s.sees) return null
+  const sh = shooters(game, u, t, w, false)
+  const ms = hasRuleW(w, 'Multiple Shots') ? ((w.rules.find(r => r.startsWith('Multiple Shots')).match(/\(([^)]+)\)/) || [])[1] || '1') : null
+  const { bs, mods } = toHitModifiers(game, u, t, w, s)
+  const blunder = w.key === 'blunderbuss'
+  if (ms && multiple && !blunder) mods.push(['Multiple Shots', -1])
+  if (w.flags?.accuracy) mods.length = 0
+  const allLong = sh.n > 0 && sh.long === sh.n
+  const long = blunder || opticsLongRange(u) || w.flags?.accuracy ? null : ['long range', abyssal(t) ? -2 : -1]
+  const needFor = list => baseToHit(Math.min(bs, 5)) - (arrowsOfIshra(u) ? 0 : list.reduce((n, [, v]) => n + v, 0))
+  const m = allLong && long ? [...mods, long] : mods
+  return { need: needFor(m), longNeed: !allLong && sh.long && long ? needFor([...mods, long]) : null, bs, mods: m, models: sh.n, weapon: w.name, multipleShots: ms }
+}
+
+// One weapon's volley. `one`: a single crew member shoots it (a War Wagon's assorted weapons).
+async function shootWeapon (game, u, t, ask, w, s, { standAndShoot = false, one = false, multiple = null } = {}) {
+  const sh0 = shooters(game, u, t, w, standAndShoot)
+  const sh = one ? { n: sh0.n ? 1 : 0, long: sh0.long ? 1 : 0 } : sh0
+  if (!sh.n) { say(game, 'bad', `${u.name}: no model is in range of ${t.name}${one ? ` with its ${w.name}` : ''}.`); return 0 }
+  // Blunderbuss: no negative modifiers for long range, Multiple Shots or Stand & Shoot
+  const blunder = w.key === 'blunderbuss'
+  const { bs, mods } = toHitModifiers(game, u, t, w, s, { standAndShoot })
   // Multiple Shots: fire once, or X times each at a further -1 To Hit
   let shots = 1
   let rolledShots = 0 // the sides of a Multiple Shots (D3) dice, rolled per model
   if (hasRuleW(w, 'Multiple Shots')) {
     // (Multiple Shots (D3): the number is rolled — Blunderbuss)
     const spec = (w.rules.find(r => r.startsWith('Multiple Shots')).match(/\(([^)]+)\)/) || [])[1] || '1'
-    const many = ask ? await ask(`${u.name}: fire ${w.name} once each, or ${spec} times each${blunder ? '' : ' at -1 To Hit'} (Multiple Shots)?`, [[`${spec} shots each${blunder ? '' : ' (-1)'}`, true], ['One shot each', false]]) : true
+    const many = multiple != null ? !!multiple : ask ? await ask(`${u.name}: fire ${w.name} once each, or ${spec} times each${blunder ? '' : ' at -1 To Hit'} (Multiple Shots)?`, [[`${spec} shots each${blunder ? '' : ' (-1)'}`, true], ['One shot each', false]]) : true
     if (many) {
       // Multiple Shots: when the number is a dice roll, each model rolls its own (shotsFor below); otherwise
       // X each
@@ -550,6 +587,7 @@ export function panicTest (game, t, from, why, { forced = false, testOnly = fals
 export function panicFromFriend (game, f, source, why) {
   if (f.status.removed || isDead(f) || f.status.engaged || f.status.fleeing || f.status.panicTested || !f.placed) return
   if (hasRule(f, 'Ignore Panic') && !hasRule(source, 'Ignore Panic')) return
+  if (beneathNotice(source)) return // (a swarm never causes Panic in friends: chapter 2)
   // Largely Insignificant: Grublings never cause friendly Panic tests (ogres.js)
   if (insignificant(source)) return
   if (disdains(f, source)) { say(game, '', `${f.name} looks down on ${source.name} (Noble Disdain): no Panic test.`); return }

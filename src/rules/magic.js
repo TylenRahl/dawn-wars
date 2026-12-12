@@ -513,17 +513,18 @@ async function castSpellInner (game, u, slug, target, ask, effects, { free = fal
     // Infernal Familiar: a backlash on its chosen spell: never again this game
     if (w.infernal === s.slug && w.infernalGranted) { w.forbidden = [...(w.forbidden || []), s.slug]; say(game, 'bad', `${u.name} backlash ${s.name}, its Infernal Familiar's spell: it cannot cast it again this game.`) }
     // Twin-tailed Wand: instead of the Backlash table, D3 wounds (no armour or Regeneration save)
-    if ((u.items || []).includes('twin-tailed-wand')) { wandBackfire(game, u); return { cast: false } }
+    if ((u.items || []).includes('twin-tailed-wand')) { wandBackfire(game, u); await effects?.fizzleFx?.(u, s); return { cast: false } }
     const m = await backlash(game, u, effects, ask)
     if (m === 'cast') return finishCast(game, u, s, target, cv, false, ask, effects)
     if (m === 'perfect') return finishCast(game, u, s, target, result, true, ask, effects)
+    await effects?.fizzleFx?.(u, s)
     return { cast: false }
   }
   if (c.perfect) {
     say(game, 'roll', `${head} — ${dice[0] === 6 && dice[1] === 6 ? 'a natural double 6' : 'Absolute Power'}: PERFECT INVOCATION, it cannot be dispelled.`)
     return finishCast(game, u, s, target, result, true, ask, effects)
   }
-  if (result < cv) { say(game, 'roll', `${head} — not cast.`); return { cast: false } }
+  if (result < cv) { say(game, 'roll', `${head} — not cast.`); await effects?.fizzleFx?.(u, s); return { cast: false } }
   say(game, 'roll', `${head} — CAST.`)
   return finishCast(game, u, s, target, result, false, ask, effects)
 }
@@ -587,7 +588,7 @@ export async function castBound (game, u, b, target, ask, effects, { again = fal
     result = dice[0] + dice[1] + b.power - mr + cov
   }
   const head = `${u.name} casts ${s.name} ${b.item ? `from its ${itemName(b.item)}` : u.covenSpell === b.slug ? `as a Bound spell, Power Level ${b.power} (${u.special?.has('Cursed Coven') ? 'Cursed' : 'Deepwood'} Coven)` : b.slug === 'thunderwyrm-elder-storm-call' ? 'by calling the storm' : b.slug === 'devolve' ? 'through its Leering Spirit' : 'by striking the Anvil'} (Bound spell, casting value ${cvB}+${target?.name ? `, at ${target.name}` : ''}): Casting roll ${dice.join('+')} + ${b.power} (Power Level)${mr ? ` - ${mr} Magic Resistance` : ''} = ${result}${b.singleUse ? ' (single use: the item is spent)' : ''}`
-  if (result < cvB) { say(game, 'roll', `${head} — not cast.`); return { cast: false } }
+  if (result < cvB) { say(game, 'roll', `${head} — not cast.`); await effects?.fizzleFx?.(u, s); return { cast: false } }
   say(game, 'roll', `${head} — CAST.`)
   // Absolute Power (ploy): a natural double (not 1s) beating the casting value — a perfect invocation
   const perfect = dice[0] === dice[1] && dice[0] !== 1 && result > cvB && await offerPloy(game, u.side, 'absolute', ask, `${u.name}'s Bound ${s.name}: a natural double.`)
@@ -642,7 +643,12 @@ async function spellAttraction (game, caster, s, target, ask) {
 }
 
 // The other player's dispel attempt.
-async function tryDispel (game, caster, s, result, ask, effects, { bound = false, target = null } = {}) {
+async function tryDispel (game, caster, s, result, ask, effects, opts = {}) {
+  const dispelled = await tryDispelInner(game, caster, s, result, ask, effects, opts)
+  if (dispelled) await effects?.dispelFx?.(caster, s) // (the table shows it breaking: view/spellFx.js; nothing in tests)
+  return dispelled
+}
+async function tryDispelInner (game, caster, s, result, ask, effects, { bound = false, target = null } = {}) {
   const foe = 1 - caster.side
   const chan = !!game.options?.channelling
   const away = w => distanceBetween(hostOf(game, w) || w, hostOf(game, caster) || caster)

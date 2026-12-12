@@ -395,3 +395,8 @@ A terrain generator rolls up your features at random, so nobody's taste decides 
 | 10 | **Standing ruins.** Difficult terrain inside an enclosure no more than 12" on its longest side. A low linear obstacle runs along at least two edges of the enclosure. |
 | 11 | **Fishing village.** One building no more than 6" on its longest side, plus an enclosure no more than 9" on its longest side. A low linear obstacle runs along at least three edges of the enclosure. |
 | 12 | **Sand dune.** Difficult terrain (a hill made of loose sand). |
+
+## Bigger tables
+
+The usual table is 48" x 72". Battle setup also offers tables of 8 x 4, 8 x 6 and 10 x 6 feet. These use a fixed layout
+or an open field, with no random terrain and no rivers. Each army still deploys more than 12" from the centre line.

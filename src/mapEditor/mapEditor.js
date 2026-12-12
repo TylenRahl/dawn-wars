@@ -160,7 +160,7 @@ function fillOpen () {
   const mine = listCustomRecords()
   if (mine.length) { const g = document.createElement('optgroup'); g.label = 'Your maps'; for (const r of mine) g.append(new Option(`${r.name} (${r.points} pts)`, 'mine:' + r.id)); o.append(g) }
   const g = document.createElement('optgroup'); g.label = 'The named maps (opened as a copy)'
-  for (const m of Object.values(MAPS).filter(m => !m.custom)) g.append(new Option(`${m.name} (${m.points} pts)`, 'named:' + m.id))
+  for (const m of Object.values(MAPS).filter(m => !m.custom && !m.table)) g.append(new Option(`${m.name} (${m.points} pts)`, 'named:' + m.id))
   o.append(g)
 }
 $('open').onchange = () => {

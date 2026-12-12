@@ -176,7 +176,11 @@ export function battleSound (name, arg) {
 
 // The sound for a shot the engine reports (game.onShot, drawn by view/shotFx.js): by the weapon's missile (shotFx.js
 // missileOf) for a volley, or by the shot's kind.
-export function shotSound (e, missileOf) {
+export function shotSound (e0, missileOf) {
+  // (a bolt going through the ranks sounds as one bolt)
+  shotSoundOf(e0.kind === 'pierce' ? { ...e0, kind: 'volley', shots: 1, hits: 1 } : e0, missileOf)
+}
+function shotSoundOf (e, missileOf) {
   if (e.kind === 'cannon') return battleSound('cannon')
   if (e.kind === 'lob') return battleSound('lob')
   if (e.kind === 'breath') return battleSound('breath')

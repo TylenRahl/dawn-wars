@@ -7,23 +7,29 @@
 
 import { Application, Assets, Container, Graphics, Sprite, Text, Texture } from 'pixi.js'
 import { TABLE, deployZone, onTable } from '../rules/game.js'
-import { corners, modelSlots, isDead } from '../rules/units.js'
+import { corners, modelSlots, isDead, depth } from '../rules/units.js'
+import { drawBadge, ICON_BELOW_PPI } from './unitIcons.js'
 import { spriteKey, crewKey } from './spriteMap.js'
 import { contactLines, drawDust } from './dust.js'
 import { slotsWithJoined } from './joinedSlots.js'
 import { createShotFx, missileOf } from './shotFx.js'
 import { battleSound, shotSound } from './battleSound.js'
 import { createSpellFx } from './spellFx.js'
+import { SPELLS } from '../data/spells.js'
 import { forDisplay } from '../rules/displayNames.js'
 import { createSurrounds } from './surrounds.js'
-import { surround } from '../shared/options.js'
+import { surround, weather, tableView, unitNames, extraOn } from '../shared/options.js'
+import { renderResolution } from '../shared/theme.js'
+import { keyMap, keyOf } from '../shared/keys.js'
 
 const SIDE_COLOUR = [0x4a8ee8, 0xe05a48]
 const FELT = 0x3b4a35
 
 export async function createBoard (host, game, handlers) {
   const app = new Application()
-  await app.init({ background: '#0e0c0a', resizeTo: host, antialias: true })
+  // (resolution: the Options screen's picture quality; autoDensity keeps the canvas the same size on the page whatever
+  // it is, so clicks still land where they are pointed)
+  await app.init({ background: '#0e0c0a', resizeTo: host, antialias: true, resolution: renderResolution(), autoDensity: true })
   host.append(app.canvas)
   app.canvas.addEventListener('contextmenu', e => e.preventDefault())
 
@@ -66,10 +72,13 @@ export async function createBoard (host, game, handlers) {
   const dust = new Graphics()
   // arrows, bolts and breath (view/shotFx.js), over the dust
   const shotLayer = new Container()
-  world.addChild(table, ground, zones, unitLayer, dust, shotLayer, overlay, labels)
+  // the unit name plates (drawUnitNames below), over the models and the dust, under the shots and the overlays
+  const nameLayer = new Container()
+  nameLayer.eventMode = 'none'
+  world.addChild(table, ground, zones, unitLayer, dust, nameLayer, shotLayer, overlay, labels)
   // the scenery round the table (the Options screen's "Around the table", view/surrounds.js): under the table and,
   // for clouds crossing its edges and the light, just over it; it follows this world's camera every frame
-  const surrounds = createSurrounds(app, world, surround())
+  const surrounds = createSurrounds(app, world, surround(), weather())
 
   let ppi = 1
   let pan = { x: 0, y: 0 }
@@ -85,6 +94,9 @@ export async function createBoard (host, game, handlers) {
     let l = inset('--fit-left'), r = inset('--fit-right'), t = inset('--fit-top'), b = inset('--fit-bottom')
     if (w - l - r < 300) { l = 0; r = 0 }
     if (h - t - b < 200) { t = 0; b = 0 }
+    // FILL THE SCREEN (the Options screen's Table size): the side panels float over the table's left and right edges
+    // instead of squeezing it into the strip between them (top and bottom keep room for the banner and the dice strip)
+    if (tableView() === 'fill') { l = 0; r = 0; t = Math.max(t, 58); b = Math.max(b, 112) }
     const z = Math.min((w - l - r - pad * 2) / TABLE.w, (h - t - b - pad * 2) / TABLE.h)
     return { ppi: z, pan: { x: l + (w - l - r - TABLE.w * z) / 2, y: t + (h - t - b - TABLE.h * z) / 2 } }
   }
@@ -196,6 +208,10 @@ export async function createBoard (host, game, handlers) {
   }
 
   const unitViews = new Map()
+  // PICTURES A LITTLE LARGER WHEN FAR (Table size: fill the screen): below 25 pixels an inch each model's picture is
+  // drawn up to a quarter larger, so a figure reads as a figure and not a dot; the base and every rule are unchanged
+  const farScale = () => tableView() !== 'fill' || ppi >= 25 ? 1 : 1 + 0.25 * Math.min(1, (25 - ppi) / 12)
+  const showIcons = () => ppi < ICON_BELOW_PPI && extraOn('zoomIcons')
   function modelSprite (unit, model, w, d) {
     const key = spriteKey(unit, model, manifest, `${game.round}:${game.active}`)
     if (key && texture(key)) {
@@ -203,7 +219,7 @@ export async function createBoard (host, game, handlers) {
       s.anchor.set(0.5)
       // a TOKEN picture is bigger than its base and spills onto its neighbours (the manifest's
       // 'overhang'); the footprint stays the base
-      const ov = manifest[key]?.overhang || 1
+      const ov = (manifest[key]?.overhang || 1) * farScale()
       // A picture drawn for another base shape than the one the unit stands on (a dragon drawn on 60x100mm fielded
       // on 50x50mm) keeps its own proportions instead of being squashed onto the base: it covers the same area as the
       // base, centred on it. On the base it was drawn for this is exactly the base size.
@@ -226,8 +242,11 @@ export async function createBoard (host, game, handlers) {
     c.alpha = alpha
     // a character with the unit stands in its front rank and the model it displaced at the back
     // (view/joinedSlots.js); a ghost or a unit on its own is laid out as before
-    const slots = unit.joined?.length ? slotsWithJoined(unit) : modelSlots(unit)
+    // ZOOMED OUT, a badge instead of the models (view/unitIcons.js); a unit being placed (a ghost) keeps its models
+    const asIcon = alpha === 1 && showIcons()
+    const slots = asIcon ? [] : unit.joined?.length ? slotsWithJoined(unit) : modelSlots(unit)
     const isMachine = /war machine/.test(unit.category)
+    if (asIcon) c.addChild(new Graphics().poly(corners(unit).flatMap(p => [p.x, p.y])).fill({ color: SIDE_COLOUR[unit.side], alpha: 0.45 }))
     for (const s of slots) {
       const owner = s.unit || unit
       const sp = modelSprite(owner, s.model, owner.base.w, owner.base.d)
@@ -235,7 +254,7 @@ export async function createBoard (host, game, handlers) {
       sp.rotation = unit.facing + Math.PI / 2
       c.addChild(sp)
     }
-    if (isMachine && unit.crewBase) {
+    if (isMachine && unit.crewBase && !asIcon) {
       // the crew stand behind the machine; drawn only, not part of its footprint
       const key = crewKey(unit, manifest)
       const n = Math.min(3, unit.crewCount ?? 3)
@@ -260,7 +279,17 @@ export async function createBoard (host, game, handlers) {
     // the front edge, thicker, so facing reads at a glance
     outline.moveTo(cs[0].x, cs[0].y).lineTo(cs[1].x, cs[1].y).stroke({ width: 4 / ppi, color: colour })
     if (unit.status.fleeing) outline.poly(cs.flatMap(p => [p.x, p.y])).fill({ color: 0xffffff, alpha: 0.18 })
-    c.addChild(outline)
+    // the side's line lies UNDER the models' pictures; the gold of a selected unit and a highlight (a charge target, a
+    // unit to pick) stay on top, so what is being chosen is never hidden
+    if (isSelected || hl != null) c.addChild(outline)
+    else c.addChildAt(outline, 0)
+    if (asIcon) {
+      const badge = drawBadge(unit, SIDE_COLOUR[unit.side])
+      const back = depth(unit) / 2
+      badge.position.set(unit.pos.x - Math.cos(unit.facing) * back, unit.pos.y - Math.sin(unit.facing) * back)
+      badge.scale.set(1 / ppi)
+      c.addChild(badge)
+    }
     return c
   }
 
@@ -301,7 +330,133 @@ export async function createBoard (host, game, handlers) {
     }
   }
 
+  // UNIT NAME PLATES (the Options screen's Unit names on the table): over each unit a small plate in its side's colour
+  // with its name, how many models, and the character with it. The same size on the screen at any zoom. 'far': shown while the pictures are small (under 22 pixels an inch), fading out by 34; 'always'; 'never'.
+  // Each plate's text is made once and kept (making text is slow), only moved and scaled as the view changes.
+  const namePlates = new Map() // unit id -> { key, box: Container }
+  function plateText (u) {
+    const n = (u.models || []).filter(m => !m.removed && !m.dead).length || u.models?.length || 1
+    const withIt = (u.joined || []).filter(c => !c.status?.removed && !isDead(c)).map(c => c.name)
+    const name = u.name.length > 22 ? u.name.slice(0, 21) + '…' : u.name
+    return `${name}${n > 1 ? ' ' + n : ''}${withIt.length ? ' + ' + withIt.join(', ') : ''}`
+  }
+  let namesHidden = false // (Ctrl or the corner's Names button hide the plates for now, whatever the Options say: ui/battle.js)
+  function drawUnitNames (now) {
+    const mode = namesHidden ? 'never' : unitNames()
+    const alpha = mode === 'never' ? 0 : mode === 'always' ? 1 : Math.max(0, Math.min(1, (34 - ppi) / 12))
+    nameLayer.visible = alpha > 0
+    if (!nameLayer.visible) return
+    nameLayer.alpha = alpha
+    const seen = new Set()
+    for (const u of game.units) {
+      if (!u.placed || isDead(u) || u.status.removed) continue
+      if (u.status.joinedTo && game.units.some(h => h.id === u.status.joinedTo && !h.status.removed && !isDead(h))) continue
+      seen.add(u.id)
+      const text = plateText(u)
+      let p = namePlates.get(u.id)
+      if (!p || p.key !== text) {
+        p?.box.destroy({ children: true })
+        const box = new Container()
+        const t = new Text({ text: forDisplay(text), style: { fill: 0xffffff, fontSize: 12, fontFamily: 'Georgia', fontWeight: 'bold' } })
+        const bg = new Graphics().roundRect(-t.width / 2 - 5, -t.height / 2 - 2, t.width + 10, t.height + 4, 4)
+          .fill({ color: u.side === 0 ? 0x1d3a66 : 0x6a2018, alpha: 0.85 }).stroke({ width: 1, color: SIDE_COLOUR[u.side] })
+        t.anchor.set(0.5)
+        box.addChild(bg, t)
+        nameLayer.addChild(box)
+        p = { key: text, box }
+        namePlates.set(u.id, p)
+      }
+      const g = glides.get(u.id)
+      const at = g ? frameOf(g, now).pos : u.pos
+      // over the middle of the unit (u.pos is the middle of its front edge: half its depth behind that), so the front
+      // edge and the action pips over it stay clear
+      const back = depth(u) / 2
+      // (with the badges showing, the name sits under the badge)
+      p.box.position.set(at.x - Math.cos(g ? frameOf(g, now).facing : u.facing) * back, at.y - Math.sin(g ? frameOf(g, now).facing : u.facing) * back + (showIcons() ? 27 / ppi : 0))
+      p.box.scale.set(1 / ppi)
+      p.box.visible = true
+    }
+    for (const [id, p] of namePlates) if (!seen.has(id)) p.box.visible = false
+  }
+
+  // WHAT A MARK ON THE TABLE MEANS, shown when the mouse rests on it. Each redraw lists where the marks are
+  // (`hotspots`, in inches) and what each says.
+  let hotspots = []
+  const markTip = document.createElement('div')
+  markTip.className = 'mark-tip'
+  markTip.hidden = true
+  document.body.append(markTip)
+  const LASTS = { endOfTurn: 'until the end of this turn', nextStartOfTurn: 'until the start of its caster\'s next turn', nextMagicPhase: 'until the next Magic phase', combat: 'while the fight lasts' }
+  const spellLine = e => {
+    const about = String(Object.values(SPELLS).find(x => x.name === e.spell)?.text || '').replace(/\s+/g, ' ').trim()
+    const lasts = e.remains ? 'stays until dispelled' : LASTS[e.until]
+    return `• ${e.spell}${lasts ? ` (${lasts})` : ''}${about ? `: ${about.length > 260 ? about.slice(0, 257) + '…' : about}` : ''}`
+  }
+  // A UNIT THAT HAS LOST ITS NERVE and is running shows a red panic mark over it
+  function drawPanicMarks () {
+    if (!extraOn('panicMarks')) return
+    for (const u of game.units) {
+      if (!u.placed || isDead(u) || u.status.removed || u.status.joinedTo || !u.status.fleeing) continue
+      const cs = corners(u)
+      const x = cs.reduce((t, c) => t + c.x, 0) / cs.length
+      const y = cs.reduce((t, c) => t + c.y, 0) / cs.length - 26 / ppi
+      const g = new Graphics()
+      g.poly([0, -17, 17, 13, -17, 13]).fill(0xd9362b).stroke({ width: 2.5, color: 0xffffff, join: 'round' })
+      g.roundRect(-2.2, -7, 4.4, 11, 2).fill(0xffffff)
+      g.circle(0, 8.5, 2.4).fill(0xffffff)
+      g.position.set(x, y); g.scale.set(1 / ppi)
+      labels.addChild(g)
+      hotspots.push({ x, y, text: `PANIC: ${u.name} is fleeing.\nIt runs from the enemy and cannot charge, shoot or cast. It may try to rally at the start of its turn with a Leadership test; if it leaves the table it is gone.` })
+    }
+  }
+
+  // A SPELL ON A UNIT: a gold star to the left of it for a friendly spell in effect on it, a purple skull for an enemy
+  // one (game.effects records that name their spell, rules/spells.js). Its card lists them (ui/battle.js).
+  function drawSpellMarks () {
+    if (!extraOn('spellMarks')) return
+    for (const u of game.units) {
+      if (!u.placed || isDead(u) || u.status.removed || u.status.joinedTo) continue
+      const ids = new Set([u.id, ...(u.joined || []).map(c => c.id)])
+      const on = (game.effects || []).filter(e => e.spell && ids.has(e.unitId))
+      if (!on.length) continue
+      const listed = list => [...new Map(list.map(e => [e.spell, e])).values()].map(spellLine).join('\n')
+      const helping = on.filter(e => e.side === u.side); const hexing = on.filter(e => e.side !== u.side)
+      const kinds = [helping.length && ['\u2726', 0xffd34d, `AUGMENT: spells helping ${u.name}\n${listed(helping)}`], hexing.length && ['\u2620', 0xc68cff, `HEX: enemy spells on ${u.name}\n${listed(hexing)}`]].filter(Boolean)
+      const cs = corners(u)
+      const x = Math.min(...cs.map(c => c.x)) - 0.7
+      const y = cs.reduce((t, c) => t + c.y, 0) / cs.length
+      kinds.forEach(([glyph, colour, about], i) => {
+        hotspots.push({ x, y: y + (i - (kinds.length - 1) / 2) * (24 / ppi), text: about })
+        const t = new Text({ text: glyph, style: { fill: colour, fontSize: 22, fontWeight: 'bold', stroke: { color: 0x000000, width: 4 } } })
+        t.anchor.set(0.5); t.scale.set(1 / ppi); t.position.set(x, y + (i - (kinds.length - 1) / 2) * (24 / ppi))
+        labels.addChild(t)
+      })
+    }
+  }
+
+  // A CHARACTER WITH A UNIT shows as a crown on the unit's right-hand side: gold for the army's General, silver for any
+  // other character. The same size on the screen at any zoom.
+  function drawJoinedMarks () {
+    if (!extraOn('joinedMarks')) return
+    for (const u of game.units) {
+      if (!u.placed || isDead(u) || u.status.removed || u.status.joinedTo) continue
+      const with_ = (u.joined || []).filter(c => !c.status?.removed && !isDead(c))
+      if (!with_.length) continue
+      const gold = with_.some(c => c.isGeneral)
+      const cs = corners(u)
+      const x = Math.max(...cs.map(c => c.x)) + 0.7
+      const y = cs.reduce((t, c) => t + c.y, 0) / cs.length
+      const g = new Graphics()
+      g.circle(0, 0, 13).fill({ color: 0x15110b, alpha: 0.92 }).stroke({ width: 2, color: SIDE_COLOUR[u.side] })
+      g.poly([-8, 5, -8, -5, -3.5, -0.5, 0, -7, 3.5, -0.5, 8, -5, 8, 5]).fill(gold ? 0xffd34a : 0xd7dde6)
+      hotspots.push({ x, y, text: `${gold ? 'THE GENERAL' : 'A CHARACTER'} is with ${u.name}:\n${with_.map(c => `• ${c.name}`).join('\n')}` })
+      g.position.set(x, y); g.scale.set(1 / ppi)
+      labels.addChild(g)
+    }
+  }
+
   function redraw () {
+    hotspots = []
     drawTable()
     // (the page's action pips follow the camera: src/ui/pips.js)
     handlers.camera?.()
@@ -316,6 +471,10 @@ export async function createBoard (host, game, handlers) {
       const sel = u === selected || (!!selected && selected.status?.joinedTo === u.id) // (a joined character picked: its unit lights up)
       unitLayer.addChild(at ? drawUnit({ ...u, pos: at.pos, facing: at.facing }, 1, sel) : drawUnit(u, 1, sel))
     }
+    drawUnitNames(now)
+    drawSpellMarks()
+    drawJoinedMarks()
+    drawPanicMarks()
     if (glides.size && !gliding) { gliding = true; requestAnimationFrame(() => { gliding = false; redraw() }) }
     for (const g of ghosts) {
       const c = drawUnit(g.unit, 0.55)
@@ -438,6 +597,59 @@ export async function createBoard (host, game, handlers) {
   const resizer = new ResizeObserver(() => { if (!userZoomed) fit(); redraw() })
   resizer.observe(host)
 
+  // KEYBOARD PANNING: W A S D (or the keys chosen on the Options screen) or the arrow keys slide the view while held (as in Void Wars: Nodes), at a steady speed on
+  // the screen whatever the zoom. Only the view's position changes, so the table is not redrawn each frame; the page's
+  // pips and the friend's pointer follow through handlers.camera. Not while typing in a box, nor with Ctrl, Alt or the
+  // Meta key held (those are the browser's and the game's shortcuts, Ctrl+Z among them).
+  // (the letters are the Options screen's Keyboard choice, shared/keys.js; the arrow keys always pan too)
+  const PAN_DIRS = { panUp: [0, 1], panLeft: [1, 0], panDown: [0, -1], panRight: [-1, 0] }
+  const ARROWS = { arrowup: [0, 1], arrowleft: [1, 0], arrowdown: [0, -1], arrowright: [-1, 0] }
+  const panDir = k => { if (ARROWS[k]) return ARROWS[k]; const map = keyMap(); const a = Object.keys(PAN_DIRS).find(id => map[id] === k); return a ? PAN_DIRS[a] : null }
+  const PAN_SPEED = 700 // screen pixels a second
+  const held = new Set()
+  const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '') || e.target?.isContentEditable
+  const panKey = e => panDir(keyOf(e)) ? keyOf(e) : null
+  const onPanDown = e => {
+    const k = panKey(e)
+    if (!k || typing(e) || e.ctrlKey || e.altKey || e.metaKey) return
+    held.add(k)
+    if (k.startsWith('arrow')) e.preventDefault() // (the arrows would otherwise scroll the page)
+  }
+  const onPanUp = e => { const k = panKey(e); if (k) held.delete(k) }
+  const onBlur = () => held.clear() // (a key let go in another window would otherwise keep the view sliding)
+  window.addEventListener('keydown', onPanDown)
+  window.addEventListener('keyup', onPanUp)
+  window.addEventListener('blur', onBlur)
+  let lastPanTick = performance.now()
+  app.ticker.add(() => {
+    const now = performance.now()
+    const dt = Math.min(0.05, (now - lastPanTick) / 1000)
+    lastPanTick = now
+    if (!held.size || destroyed) return
+    let dx = 0; let dy = 0
+    for (const k of held) { const d = panDir(k); if (d) { dx += d[0]; dy += d[1] } }
+    if (!dx && !dy) return
+    const len = Math.hypot(dx, dy)
+    pan = { x: pan.x + dx / len * PAN_SPEED * dt, y: pan.y + dy / len * PAN_SPEED * dt }
+    userZoomed = true
+    world.position.set(pan.x, pan.y)
+    handlers.camera?.()
+  })
+
+  const hover = e => {
+    const s = local(e)
+    // (the nearest mark under the mouse)
+    const away = h => { const at = toScreen(h); return Math.hypot(at.x - s.x, at.y - s.y) }
+    const hit = hotspots.filter(h => away(h) <= 17).sort((a, b) => away(a) - away(b))[0]
+    markTip.hidden = !hit
+    if (!hit) return
+    markTip.textContent = hit.text
+    markTip.style.left = `${Math.min(e.clientX + 16, window.innerWidth - markTip.offsetWidth - 8)}px`
+    markTip.style.top = `${Math.min(e.clientY + 16, window.innerHeight - markTip.offsetHeight - 8)}px`
+  }
+  canvas.addEventListener('pointermove', hover)
+  canvas.addEventListener('pointerleave', () => { markTip.hidden = true })
+
   const tape = new Graphics()
   const tapeLabel = new Text({ text: '', style: { fill: 0xffe080, fontSize: 16, fontFamily: 'Georgia', stroke: { color: 0x000000, width: 4 } } })
   world.addChild(tape, tapeLabel)
@@ -458,11 +670,41 @@ export async function createBoard (host, game, handlers) {
   // THE SHOTS: the engine tells the table each volley and breath (game.onShot, rules/shooting.js and specialShots.js)
   const shotFx = createShotFx(shotLayer, { ppi: () => ppi })
   // (and its sound, view/battleSound.js)
-  game.onShot = e => { shotFx.play(e); shotSound(e, missileOf) }
+  // THE MODELS THAT FELL get a yellow star where they stood, a smaller red one on it, then both fade (rules/damage.js
+  // reportFallen). The Options screen turns them off. The state is already final: this only paints.
+  const starArt = Promise.all(['/images/hit.png', '/images/unsaved-wound.png'].map(f => Assets.load(f))).catch(err => { console.error('fall stars', err); return null })
+  globalThis.__fallStars = { art: starArt, count: () => shotLayer.children.length } // (for the harnesses)
+  game.onFallen = async e => {
+    if (!extraOn('fallFlash')) return
+    const art = await starArt
+    if (!art || destroyed) return
+    // (at least 38 pixels across, so they are seen zoomed out)
+    const size = Math.max(1.5, 38 / ppi)
+    const stars = e.spots.map(p => {
+      const [yellow, red] = art.map((t, k) => { const s = new Sprite(t); s.anchor.set(0.5); s.position.set(p.x, p.y); s.alpha = 0; const full = (k ? size * 0.55 : size) / Math.max(t.width, t.height); s.scale.set(full); shotLayer.addChild(s); return Object.assign(s, { full }) })
+      return { yellow, red }
+    })
+    const start = performance.now(); const DUR = 1400
+    const clamp = v => Math.max(0, Math.min(1, v))
+    const tick = () => {
+      const ms = performance.now() - start
+      if (destroyed || !shotLayer.parent || ms >= DUR) { app.ticker.remove(tick); for (const s of stars) for (const x of [s.yellow, s.red]) if (!x.destroyed) x.destroy(); return }
+      const fade = 1 - clamp((ms - 1000) / 400)
+      for (const s of stars) {
+        s.yellow.alpha = clamp(ms / 150) * fade
+        s.red.alpha = clamp((ms - 350) / 150) * fade
+        s.red.scale.set(s.red.full * (0.4 + 0.6 * clamp((ms - 350) / 300)))
+      }
+    }
+    app.ticker.add(tick)
+  }
+  game.onShot = e => { if (e.kind === 'pierce' && !extraOn('pierceFx')) e = { ...e, kind: 'volley', shots: 1, hits: 1 }; shotFx.play(e); shotSound(e, missileOf) }
   app.ticker.add(() => shotFx.tick(performance.now()))
   // THE SPELLS: each lore its own colour and particles (view/spellFx.js); ui/phases.js plays one before a spell resolves
   const spellFx = createSpellFx(shotLayer, { ppi: () => ppi, game })
   app.ticker.add(() => spellFx.tick(performance.now()))
+  // THE COMBAT DUST CLOUD SEE-THROUGH in the Combat phase, so the fighters inside it stay in view
+  app.ticker.add(() => { const want = game.phase === 'combat' ? 0.35 : 1; if (dust.alpha !== want) dust.alpha = want })
   let dustOn = false
   let dustLines = 0 // how many contacts there were last frame: a new one rings out too
   app.ticker.add(() => {
@@ -484,8 +726,25 @@ export async function createBoard (host, game, handlers) {
       destroyed = true
       resizer.disconnect()
       window.removeEventListener('pointerup', onPointerUp)
+      markTip.remove()
+      window.removeEventListener('keydown', onPanDown)
+      window.removeEventListener('keyup', onPanUp)
+      window.removeEventListener('blur', onBlur)
       surrounds.destroy()
       app.destroy({ removeView: true }, { children: true })
+    },
+    setNamesHidden: v => { namesHidden = !!v; redraw() },
+    get namesHidden () { return namesHidden },
+    // a unit's picture, as the table draws its rank and file (the deployment tray's cards, ui/deployTray.js), or null
+    pictureUrl (u) { try { const m = u.models?.find(x => x.role === 'rank') || u.models?.[0]; const k = manifest && spriteKey(u, m, manifest); return k && manifest[k] ? `/dw/images/${manifest[k].file}` : null } catch { return null } },
+    // zoom by `factor` about the middle of the screen (the battle screen's zoom keys), within the wheel's limits
+    zoomBy (factor) {
+      const c = { x: app.screen.width / 2, y: app.screen.height / 2 }
+      const before = toTable(c.x, c.y)
+      ppi = Math.max(4, Math.min(80, ppi * factor))
+      pan = { x: c.x - before.x * ppi, y: c.y - before.y * ppi }
+      userZoomed = true
+      redraw()
     },
     select (u) { selected = u; redraw() },
     setHighlights (m) { highlights = m; redraw() },
@@ -508,6 +767,10 @@ export async function createBoard (host, game, handlers) {
     settle: cap => Promise.all([shotFx.settle(cap), spellFx.settle(cap)]),
     // a spell's look on the table; resolves when it strikes (view/spellFx.js)
     castSpellFx: e => spellFx.cast(e),
+    // a spell dispelled: it gathers at the caster and breaks apart (view/spellFx.js)
+    dispelSpellFx: e => (extraOn('dispelFx') ? spellFx.dispel(e) : Promise.resolve()),
+    // a spell not cast: it gutters over its caster (view/spellFx.js)
+    fizzleSpellFx: e => { if (!extraOn('fizzleFx')) return Promise.resolve(); return spellFx.fizzle(e) },
     get shotsFlying () { return shotFx.busy },
     toScreen,
     unitAt,

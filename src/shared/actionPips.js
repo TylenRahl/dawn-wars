@@ -30,7 +30,7 @@ const SAME_PLACE = 6
 // this far inside it, so an action on a unit you have scrolled away from is still found.
 const EDGE = 10
 
-export function createActionPips ({ host, canvas, toScreen, onHold = () => {}, screens = SCREENS }) {
+export function createActionPips ({ host, canvas, toScreen, onHold = () => {}, onShown = () => {}, screens = SCREENS }) {
   const layer = document.createElement('div')
   layer.id = 'action-pips'
   host.appendChild(layer)
@@ -92,11 +92,16 @@ export function createActionPips ({ host, canvas, toScreen, onHold = () => {}, s
     down = false
     clearTimeout(holdTimer)
     if (holding) { holding = false; onHold(false); return }
-    shown = !shown
+    toggleShown()
+  })
+  // (the same as a Space tap, for a button: the corner's pips toggle, ui/battle.js)
+  function toggleShown (to = !shown) {
+    shown = to
     layer.classList.toggle('hidden', !shown)
     tip.hidden = true
     schedule()
-  })
+    onShown(shown)
+  }
   // A tab switched away from while Space is down never sees the key-up.
   window.addEventListener('blur', () => {
     clearTimeout(holdTimer)
@@ -336,6 +341,8 @@ export function createActionPips ({ host, canvas, toScreen, onHold = () => {}, s
   }
 
   return {
+    toggleShown,
+    get shown () { return shown },
     set,
     place: schedule,
     get shown () { return shown },

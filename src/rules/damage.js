@@ -40,7 +40,7 @@ import { friendDestroyed } from './shooting.js'
 import { blessingWard, currentGame } from './lyonne.js'
 import { orderWards } from './orders.js'
 import { WEAPONS } from '../data/weapons.js'
-import { alive, hasRule, ruleValue, modelCount, isDead, arcOf, centre as centreOf, distanceBetween } from './units.js'
+import { alive, hasRule, ruleValue, modelCount, isDead, arcOf, centre as centreOf, distanceBetween, modelSlots } from './units.js'
 import { say } from './game.js'
 import { rollDice as rollDiceFn } from './dice.js'
 import { syncJoined } from './joining.js'
@@ -62,8 +62,12 @@ const SINGULAR = {
   'great hammers': 'great hammer', 'throwing axes': 'throwing axe', drakeguns: 'embergun', 'brimstone guns': 'brimstone gun', clatterguns: 'clattergun', 'rivet guns': 'rivet gun', 'shotbelly guns': 'shotbelly gun', 'harpoon launchers': 'harpoon launcher', 'great throwing spear': 'great throwing spears', 'swords of sorneth': 'sword of sorneth', 'ceremonial halberds': 'ceremonial halberd', 'thessan great blades': 'thessan great blade', 'bows of saelwood': 'bow of saelwood', "handmaiden's spear": 'handmaiden’s spear'
 }
 
+// A choice read as weapons: "Great weapons (replace shields)", "Lance (when mounted)" are the weapon, whatever the bracket
+// says about who carries it or when; a plural the table above lacks ("Morning Stars", "Ironfists") is its singular when that
+// is a weapon of the book.
+const wordOf = x => { const k = x.replace(/\s*\((?!counts as)[^()]*\)/g, '').trim(); return SINGULAR[k] || (!WEAPONS[k] && WEAPONS[k.replace(/s$/, '')] ? k.replace(/s$/, '') : k) }
 function words (s) {
-  return (s || '').toLowerCase().split(/,| and /).map(x => x.trim()).filter(Boolean).map(x => SINGULAR[x] || x)
+  return (s || '').toLowerCase().split(/,| and /).map(x => x.trim()).filter(Boolean).map(wordOf)
 }
 
 export function profileFor (name) {
@@ -105,9 +109,9 @@ export function equip (u) {
   else if (/heavy armour/.test(u.armour.toLowerCase())) armourBase = 5
   else if (/light armour/.test(u.armour.toLowerCase())) armourBase = 6
   // (Herdstaff: used offensively it counts as a great weapon — always so here, a guess at the choice)
-  const meleeNames = ['bloodflail', 'lash of wrath', 'hellblade', 'rotsword', 'bilesword', 'piercing claws', 'unmade talons', 'shenese lance', 'long spear', 'fireglaive', 'great horns', 'thunderous bludgeon', 'venomous talons', 'bladewheel', 'wyrd grinder', 'things-catcher', 'blight censer', 'wyrdstone claws', 'paired great khopeshes', 'decapitating claws', 'ashvane kingsblade', 'dread halberd', 'lash & buckler', 'cavernous maw', 'serrated maws', 'ranger’s glaive', 'spear of lirrin', 'spear of thalwen', 'trickster’s blades', 'hunting spear', 'lornefolk spear', 'oaken fists', 'sword of sorneth', 'ceremonial halberd', 'thessan great blade', 'handmaiden’s spear', 'herdstaff', 'furnace hammer', 'wolf hammer', 'great hammer', 'great weapon', 'halberd', 'lance', 'cavalry spear', 'thrusting spear', 'additional hand weapon', 'flail', 'morning star']
+  const meleeNames = ['ironfist', 'celestial blade', 'blightflail', 'grimfrost weapon', 'brace of ogre pistols', 'bloodflail', 'lash of wrath', 'hellblade', 'rotsword', 'bilesword', 'piercing claws', 'unmade talons', 'shenese lance', 'long spear', 'fireglaive', 'great horns', 'thunderous bludgeon', 'venomous talons', 'bladewheel', 'wyrd grinder', 'things-catcher', 'blight censer', 'wyrdstone claws', 'paired great khopeshes', 'decapitating claws', 'ashvane kingsblade', 'dread halberd', 'lash & buckler', 'cavernous maw', 'serrated maws', 'ranger’s glaive', 'spear of lirrin', 'spear of thalwen', 'trickster’s blades', 'hunting spear', 'lornefolk spear', 'oaken fists', 'sword of sorneth', 'ceremonial halberd', 'thessan great blade', 'handmaiden’s spear', 'herdstaff', 'furnace hammer', 'wolf hammer', 'great hammer', 'great weapon', 'halberd', 'lance', 'cavalry spear', 'thrusting spear', 'additional hand weapon', 'flail', 'morning star']
   const melee = meleeNames.filter(n => all.includes(n)).map(n => ({ key: n, ...(meleeProfile(n) || { name: n, S: 'S', AP: '-', rules: [] }) }))
-  const rangedNames = ['grand cannon', 'kite lantern crane gun', 'crane gun', 'iron hail gun', 'dragon fire pistol', 'dragon fire bombs', 'gunpowder bombs', 'groundbreaker mortar', 'demolition rockets', 'steam cannonade', 'hailshot blunderbuss', 'naptha bombs', 'fireglaive', 'giant bow', 'giant blowpipes', 'razor barbs', 'fireleech bolas', 'blowpipe', 'javelin', 'wyrd lightning cannon', 'blightclaw catapult', 'foul wind mortar', 'chatter gun', 'wyrdfire thrower', 'wyrdlock jezzail', 'wyrdlock musket', 'wyrdlock pistol', 'foul wind globes', 'wailing skull catapult', 'ravager harpoon', 'brace of repeater handbows', 'repeater handbow', 'repeater crossbow', 'petrifying gaze', 'lornefolk longbow', 'blackbriar javelin', 'strangleroots', 'repeater bolt thrower', 'bow of saelwood', 'cannon of the cloud-titans solid shot', 'junkflinger catapult', 'harpoon launcher', 'blood vulture', 'great throwing spears', 'hexfire', 'wyrdfire blast', 'blasting charges', 'brace of wyrmflame pistols', 'fire thrower', 'nipper-hewer', 'embergun', 'brimstone gun', 'clattergun', 'rivet gun', 'throwing axe', 'organ gun', 'bombard', 'field trebuchet', 'spidersilk lobber', 'steam cannon', 'skyfire rocket battery', 'grenade launching blunderbuss', 'blunderbuss', 'fernmark long rifle', 'long rifle', 'repeater handgun', 'repeating rifle', 'repeater pistol', 'ogre pistol', 'light cannon', 'handgun', 'crossbow', 'longbow', 'warbow', 'shortbow', 'bow', 'brace of pistols', 'pistol', 'throwing spear', 'throwing weapon', 'great cannon', 'cannon', 'mortar', 'stone thrower', 'bolt thrower', 'thunderclap volley gun']
+  const rangedNames = ['brace of ogre pistols', 'cipher wand', 'grand cannon', 'kite lantern crane gun', 'crane gun', 'iron hail gun', 'dragon fire pistol', 'dragon fire bombs', 'gunpowder bombs', 'groundbreaker mortar', 'demolition rockets', 'steam cannonade', 'hailshot blunderbuss', 'naptha bombs', 'fireglaive', 'giant bow', 'giant blowpipes', 'razor barbs', 'fireleech bolas', 'blowpipe', 'javelin', 'wyrd lightning cannon', 'blightclaw catapult', 'foul wind mortar', 'chatter gun', 'wyrdfire thrower', 'wyrdlock jezzail', 'wyrdlock musket', 'wyrdlock pistol', 'foul wind globes', 'wailing skull catapult', 'ravager harpoon', 'brace of repeater handbows', 'repeater handbow', 'repeater crossbow', 'petrifying gaze', 'lornefolk longbow', 'blackbriar javelin', 'strangleroots', 'repeater bolt thrower', 'bow of saelwood', 'cannon of the cloud-titans solid shot', 'junkflinger catapult', 'harpoon launcher', 'blood vulture', 'great throwing spears', 'hexfire', 'wyrdfire blast', 'blasting charges', 'brace of wyrmflame pistols', 'fire thrower', 'nipper-hewer', 'embergun', 'brimstone gun', 'clattergun', 'rivet gun', 'throwing axe', 'organ gun', 'bombard', 'field trebuchet', 'spidersilk lobber', 'steam cannon', 'skyfire rocket battery', 'grenade launching blunderbuss', 'blunderbuss', 'fernmark long rifle', 'long rifle', 'repeater handgun', 'repeating rifle', 'repeater pistol', 'ogre pistol', 'light cannon', 'handgun', 'crossbow', 'longbow', 'warbow', 'shortbow', 'bow', 'brace of pistols', 'pistol', 'throwing spear', 'throwing weapon', 'great cannon', 'cannon', 'mortar', 'stone thrower', 'bolt thrower', 'thunderclap volley gun']
   // (a howdah's crew carry their own missile weapons: 'Nipper Crew: Hand weapons, cavalry spears and shortbows')
   const crewText = hasRule(u, 'Howdah') ? text.split('\n').filter(l => /crew/.test(l)).join(' ') : ''
   const ranged0 = rangedNames.filter(n => all.includes(n) || (n.includes(' ') && text.includes(n) && /war machine/.test(u.category)) || (crewText && words(crewText.replace(/^[^:]*:/, '')).includes(n)) || words(u.crewEquipment).includes(n))
@@ -178,7 +182,7 @@ export function rangedWeaponsOf (u) {
   return u.kit.ranged.filter(w => !MACHINE_KEYS.includes(w.key)).map(enchant).map(w => arrowsOfSiriel(u, w) ? { ...w, AP: '-1', rules: [...new Set([...(w.rules || []), 'Armour Bane (1)'])] } : w).map(w => ({
     // a chariot's crew shoot with their own Strength (Split Profile Chariots)
     // (Chalice of Dark Rain: an enemy's Chalice halves every missile range, rounding up)
-    name: w.name, key: w.key, range: currentGame()?.darkRain && currentGame().darkRain.side !== u.side ? Math.ceil(parseNum(w.range) / 2) : parseNum(w.range), S: strengthOf(w, (hasCrewPlatform(u) ? u.crew?.[0]?.profile.S : alive(u)[0]?.profile.S) ?? 3), AP: apOf(w, false) - (precisionStrikes(u) ? 1 : 0), rules: w.rules || [], page: w.page, magic: !!w.magic, flags: w.flags || null, notes: w.notes || ''
+    name: w.name, key: w.key, range: currentGame()?.darkRain && currentGame().darkRain.side !== u.side ? Math.ceil(parseNum(w.range) / 2) : parseNum(w.range), S: strengthOf(w, (hasCrewPlatform(u) ? u.crew?.find(c => !c.meleeOnly)?.profile.S : alive(u)[0]?.profile.S) ?? 3), AP: apOf(w, false) - (precisionStrikes(u) ? 1 : 0), rules: w.rules || [], page: w.page, magic: !!w.magic, flags: w.flags || null, notes: w.notes || ''
   }))
 }
 
@@ -431,6 +435,18 @@ export function meleeWeaponOfKit (u, kit, opts = {}) {
 
 // Take `n` wounds off the unit: rank and file from the back first, the command group last,
 // a many-Wound model losing all of its Wounds before the next. Returns the Wounds taken.
+// WHERE THE MODELS STOOD, taken before wounds are dealt, so the table can put a star on those that fell
+// (view/board.js). The game state is already final when this is reported; nothing here changes a rule, and nothing
+// runs where no table is listening (the tests).
+function fallenSnapshot (u) {
+  try { return new Map(modelSlots(u).map(s => [s.model, s.at])) } catch { return null }
+}
+function reportFallen (game, u, before) {
+  if (!before || !game?.onFallen) return
+  const spots = []
+  for (const [m, at] of before) if (m.wounds <= 0) spots.push({ x: at.x, y: at.y })
+  if (spots.length) game.onFallen({ unit: u, spots })
+}
 export function applyWounds (game, u, n, source = '') {
   if (n <= 0) return 0
   // Monster Handlers: each unsaved wound on the monster, a D6 — 5+ a handler is removed instead
@@ -442,6 +458,7 @@ export function applyWounds (game, u, n, source = '') {
     n -= k
     if (n <= 0) return 0
   }
+  const fell0 = fallenSnapshot(u)
   const order = [...casualtyOrder(u), ...['musician', 'standard', 'monk', 'champion', 'reliquae'].map(r => alive(u).find(m => m.role === r)).filter(Boolean)]
   let left = n
   let killed = 0
@@ -457,6 +474,7 @@ export function applyWounds (game, u, n, source = '') {
     if (m.wounds <= 0) killed++
   }
   u.status.woundsTaken = (u.status.woundsTaken || 0) + taken
+  reportFallen(game, u, fell0)
   const lostCmd = ['champion', 'standard', 'musician'].filter(r => u.models.some(m => m.role === r && m.wounds <= 0) && !u.status[`lost_${r}`])
   for (const r of lostCmd) u.status[`lost_${r}`] = true
   say(game, killed ? 'bad' : '', `${u.name} loses ${taken} Wound${taken === 1 ? '' : 's'}${source ? ` (${source})` : ''}: ${killed} model${killed === 1 ? '' : 's'} removed, ${modelCount(u)} left.${lostCmd.length ? ' Its ' + lostCmd.join(' and ') + ' fell.' : ''}`)
@@ -625,6 +643,7 @@ export function applyMultipleDamage (game, u, each, source = '') {
     each = keep
   }
   let taken = 0
+  const fell0 = fallenSnapshot(u)
   for (const w of each) {
     const order = [...casualtyOrder(u), ...['musician', 'standard', 'monk', 'champion', 'reliquae'].map(r => alive(u).find(m => m.role === r)).filter(Boolean)]
     const m = order[0]
@@ -635,6 +654,7 @@ export function applyMultipleDamage (game, u, each, source = '') {
     taken += t
   }
   u.status.woundsTaken = (u.status.woundsTaken || 0) + taken
+  reportFallen(game, u, fell0)
   for (const r of ['champion', 'standard', 'musician']) if (u.models.some(m => m.role === r && m.wounds <= 0)) u.status[`lost_${r}`] = true
   say(game, 'bad', `${u.name} loses ${taken} Wound${taken === 1 ? '' : 's'}${source ? ` (${source})` : ''} — ${each.length} unsaved wound${each.length === 1 ? '' : 's'} of ${each.join(', ')} each; ${modelCount(u)} model${modelCount(u) === 1 ? '' : 's'} left.`)
   if (isDead(u)) removeUnit(game, u, 'wiped out')

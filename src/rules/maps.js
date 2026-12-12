@@ -1,3 +1,4 @@
+import { TABLE_SIZES } from './table.js'
 // Named maps: battlefields laid out by hand, chosen on the Battle setup screen in place of random terrain. Exports
 // MAPS, mapTerrain (a map's features) and setCustomMaps (adds the player's own maps); used by game.js, the setup
 // screen and the map editor.
@@ -76,6 +77,29 @@ const TF = [
 export const MAPS = {
   'field-1000': { id: 'field-1000', name: 'Rhenmark Crossing', points: 1000, features: RC },
   'field-2000': { id: 'field-2000', name: 'Talvar Fields', points: 2000, features: TF }
+}
+
+// THE BIGGER TABLES (table.js): one fixed layout each, the same every game, and an open field. No rivers and nothing
+// placed at random. Each piece has its twin turned half round the centre, nothing stands within 12" of the centre, and
+// no impassable piece reaches a deployment zone.
+function bigLayout (w, h) {
+  const cx = w / 2; const cy = h / 2
+  const oval = (kind, x, y, size, rx, ry, a) => ({ kind, at: { x, y }, size, poly: blob({ x, y }, rx, ry, a, WOB) })
+  const half = [
+    oval('hill', w * 0.25, h - 6, 8, 4.5, 3, 0.1),
+    oval('hill', w * 0.75, h - 6, 8, 4.5, 3, -0.1),
+    oval('wood', 8, cy + 6, 7, 3.8, 3.2, 0.5),
+    { kind: 'wall', at: { x: cx - 14, y: cy + 9 }, size: 7, poly: box({ x: cx - 14, y: cy + 9 }, 7, 0.5, 0) },
+    oval('rocks', cx + 18, cy + 10, 4, 2.2, 1.8, 0.3),
+    { kind: 'building', at: { x: w - 10, y: cy + 5 }, size: 5, poly: box({ x: w - 10, y: cy + 5 }, 4.5, 3.2, 0.2) },
+    ...(h > 48 ? [oval('wood', cx, cy + 17, 7, 3.8, 3.2, 0.2)] : [])
+  ]
+  const turned = f => ({ ...f, at: { x: w - f.at.x, y: h - f.at.y }, poly: f.poly.map(p => ({ x: w - p.x, y: h - p.y })) })
+  return half.flatMap(f => [f, turned(f)])
+}
+for (const s of TABLE_SIZES.slice(1)) {
+  MAPS[`table-${s.id}`] = { id: `table-${s.id}`, name: 'Set layout (no rivers)', table: s.id, features: bigLayout(s.w, s.h) }
+  MAPS[`open-${s.id}`] = { id: `open-${s.id}`, name: 'Open field (no terrain)', table: s.id, features: [] }
 }
 
 // A map's terrain for a new battle: copies (a battle may change its terrain, e.g. a vortex), with ids.

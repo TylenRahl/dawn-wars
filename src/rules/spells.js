@@ -8,6 +8,7 @@
 // Characteristic changes are made to the models' profiles and put back when the effect ends,
 // never below 1 or above 10 (Hex).
 
+import { TABLE } from './table.js'
 import { dryAsDust } from './tombkings.js'
 import { risenZombies } from './vampires.js'
 import { polysOverlap as polysOverlapS } from './geometry.js'
@@ -558,7 +559,7 @@ const SPELL_EFFECTS = {
       z.pos = p; z.facing = from.facing
       const cs = corners(z)
       // (each corner within 12" of the caster's base: its centre plus half its width, near enough)
-      return cs.every(c => c.x >= 0 && c.y >= 0 && c.x <= 72 && c.y <= 48 && dist(c, centre(from)) <= 12 + (from.base?.w || 1) / 2) &&
+      return cs.every(c => c.x >= 0 && c.y >= 0 && c.x <= TABLE.w && c.y <= TABLE.h && dist(c, centre(from)) <= 12 + (from.base?.w || 1) / 2) &&
         !solid(game).some(o => o !== from && (polysOverlapS(cs, corners(o), 0) || (o.side !== u.side && distanceBetween(o, z) < 1)))
     }
     let at = ctx?.pickPoint ? await ctx.pickPoint(`Click where the ${n} Risen Zombies rise (completely within 12" of ${u.name}, not within 1" of an enemy).`, fits) : null
@@ -1317,7 +1318,7 @@ export function moveVortices (game) {
     const sc = scatter(game, from, d)
     v.at = sc.at
     say(game, 'roll', `${v.name} moves: ${v.scatterDice === 1 ? 'D6' : '2D6'} = ${d}; ${sc.text}.`)
-    if (v.at.x < 0 || v.at.y < 0 || v.at.x > 72 || v.at.y > 48) { v.dead = true; say(game, '', `${v.name} leaves the table.`); continue }
+    if (v.at.x < 0 || v.at.y < 0 || v.at.x > TABLE.w || v.at.y > TABLE.h) { v.dead = true; say(game, '', `${v.name} leaves the table.`); continue }
     for (const o of onTable(game)) {
       if (!v.hitsFriends && o.side === v.side) continue
       if (passesOver(o, from, v.at, v.r)) vortexHits(game, v, o, { moving: true })
@@ -1336,7 +1337,7 @@ export function clearOfModels (game, v) {
   for (let d = 0.25; d <= 24; d += 0.25) {
     for (let k = 0; k < 24; k++) {
       const p = { x: was.x + Math.cos(k / 24 * Math.PI * 2) * d, y: was.y + Math.sin(k / 24 * Math.PI * 2) * d }
-      if (p.x < 0 || p.y < 0 || p.x > 72 || p.y > 48 || touchesModels(game, p, v.r)) continue
+      if (p.x < 0 || p.y < 0 || p.x > TABLE.w || p.y > TABLE.h || touchesModels(game, p, v.r)) continue
       v.at = p
       say(game, '', `${v.name} is moved ${d.toFixed(2)}" off the models it ended over.`)
       return
