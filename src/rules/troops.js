@@ -28,7 +28,7 @@ export const TROOP_TYPES = {
   Behemoth: { rankWidth: null, maxRanks: 0, us: W },
   'War Machine': { rankWidth: null, maxRanks: 0, us: W }
 }
-const ALIASES = { Swarm: 'Swarms', 'Light Chariots': 'Light Chariot', 'Heavy Chariots': 'Heavy Chariot', 'Monstrous Creatures': 'Monstrous Creature', Behemoths: 'Behemoth', 'War Machines': 'War Machine' }
+const ALIASES = { 'War Beast': 'War Beasts', Swarm: 'Swarms', 'Light Chariots': 'Light Chariot', 'Heavy Chariots': 'Heavy Chariot', 'Monstrous Creatures': 'Monstrous Creature', Behemoths: 'Behemoth', 'War Machines': 'War Machine' }
 
 export function troopType (u) {
   for (const t of u.troopType || []) {
@@ -51,3 +51,15 @@ function ownStrength (u) {
 export function maxRankBonus (u) {
   return troopType(u).maxRanks + (hasRule(u, 'Horde') ? 1 : 0)
 }
+
+// RULES A TROOP TYPE CARRIES (rules/core/02-characteristics-and-troop-types.md). Read from the troop type itself, so a
+// unit has them without its list entry saying so.
+const typeIs = (u, ...names) => (u?.troopType || []).some(t => names.includes(ALIASES[t] || t))
+// Undisciplined (Swarms, War Beasts): no Inspiring Presence, no Hold your Ground
+export const undisciplined = u => !(u?.troopType || []).includes('Character') && typeIs(u, 'Swarms', 'War Beasts')
+// Beneath Notice (Swarms): never causes Panic in friends
+export const beneathNotice = u => typeIs(u, 'Swarms')
+// Insignificant (Swarms): line of sight passes across it as if it were not there
+export const seenThrough = u => typeIs(u, 'Swarms')
+// Clumsy (Monstrous Infantry, Monstrous Cavalry): only a character who is also Clumsy may join it
+export const clumsy = u => typeIs(u, 'Monstrous Infantry', 'Monstrous Cavalry')

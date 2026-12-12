@@ -6,6 +6,7 @@
 // that unit. Up to half hidden is partial cover; more than half is full cover.
 // The vision arc is taken to be the front arc (units.js arcOf), which is what the charge and shooting rules ask for.
 
+import { seenThrough } from './troops.js'
 import { terrainOf, TERRAIN_KINDS } from './terrain.js'
 import { add, sub, mul, dirOf, rightOf, dot, segDist } from './geometry.js'
 import { corners, centre, filesOf, hasRule } from './units.js'
@@ -56,6 +57,7 @@ function blocked (game, a, b, except, cache) {
     if (/Chariot/.test((u.troopType || []).join(' ')) && o.side === u.side && hasRule(o, 'Chariot Runners')) continue
     if (high && !cache.others(o)) continue
     if (large && !hasRule(o, 'Large Target')) continue
+    if (seenThrough(o)) continue // (Insignificant: a swarm blocks no line of sight, chapter 2)
     const cs = corners(o)
     // a segment crossing (or touching) the other unit's footprint is blocked by it
     for (let i = 0; i < 4; i++) {

@@ -28,3 +28,14 @@
 .opt-swatch { width: 96px; height: 64px; border-radius: 3px; border: 1px solid #000; image-rendering: auto; }
 
 #opt-back { align-self: center; margin-top: 4px; }
+.opt-keys { display: flex; flex-direction: column; gap: 4px; min-width: 300px; }
+.opt-key-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.opt-key { min-width: 110px; }
+.opt-key-msg { margin-top: 6px; color: var(--gold); min-height: 1.2em; }
+
+/* the three sub-menus (ui/options.js) */
+.opt-tabs { display: flex; justify-content: center; gap: 8px; }
+.opt-tab { min-width: 130px; font-size: 1.05em; }
+.opt-page { display: flex; flex-direction: column; gap: 14px; }
+.opt-page[hidden] { display: none; }
+.opt-around { width: 144px; height: 96px; border-radius: 3px; border: 1px solid #000; image-rendering: pixelated; }

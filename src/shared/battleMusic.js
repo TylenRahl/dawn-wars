@@ -15,6 +15,7 @@
 // The battle music setting (theme.js battleMusicOn) turns it off.
 //
 // Decoration. It decides nothing and reads no game state.
+import { setLevel } from './volume.js'
 import { createRng } from './dice.js'
 import { battleMusicOn } from './theme.js'
 import { shuffled } from './playlist.js'
@@ -46,14 +47,14 @@ export function createShuffledMusic ({ tracks, volume = VOLUME, on = battleMusic
       if (deck.length === 0) deck = shuffled(tracks, random, last)
       last = deck.shift()
       audio.src = last
-      audio.volume = first ? 0 : volume
+      setLevel(audio, first ? 0 : volume)
       audio.play().then(() => {
         if (!first) return
         first = false
         // squared, as the menu's: a straight line in volume sounds like it arrives at once
         fade = setInterval(() => {
           const f = Math.min(1, audio.currentTime / FADE_IN)
-          audio.volume = volume * f * f
+          setLevel(audio, volume * f * f)
           if (f >= 1) { clearInterval(fade); fade = null }
         }, 50)
       }).catch(() => {

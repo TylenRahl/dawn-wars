@@ -16,6 +16,7 @@
 // played out; leaving the builder first cancels the wait.
 //
 // Decoration. It decides nothing and reads no game state.
+import { setLevel, levelOf } from './volume.js'
 import { menuMusicOn } from './theme.js'
 import { QUIET_VOLUME } from './menuMusic.js'
 
@@ -69,11 +70,11 @@ export function createListMusic ({ tracks, lufs = {}, menuLufs, menuVolume }) {
     // squared on the way up and the way down, as every fade in menuMusic.js
     function rampTo (target, seconds, then = null) {
       if (ramp !== null) clearInterval(ramp)
-      const from = audio.volume
+      const from = levelOf(audio)
       const t0 = performance.now()
       ramp = setInterval(() => {
         const f = Math.min(1, (performance.now() - t0) / 1000 / seconds)
-        audio.volume = target >= from ? from + (target - from) * f * f : target + (from - target) * (1 - f) * (1 - f)
+        setLevel(audio, target >= from ? from + (target - from) * f * f : target + (from - target) * (1 - f) * (1 - f))
         if (f >= 1) { clearInterval(ramp); ramp = null; then?.() }
       }, 50)
     }
@@ -83,7 +84,7 @@ export function createListMusic ({ tracks, lufs = {}, menuLufs, menuVolume }) {
       const track = tracks[n % tracks.length]
       n++
       audio.src = track.url
-      audio.volume = first ? 0 : levelFor(track.name)
+      setLevel(audio, first ? 0 : levelFor(track.name))
       audio.play().then(() => {
         if (first) { first = false; rampTo(levelFor(track.name), CROSSFADE) }
       }).catch(() => setTimeout(next, 1000))

@@ -97,7 +97,10 @@ export function fieldUnit (armyId, sel, side, entryOverride = null) {
     models,
     // Wicked claws: a mount armed with wicked claws (S, AP -2) — the Clawsteed
     mount: mountRow ? { name: mountRow.Name, profile: toProfile(mountRow), claws: (entry.equipmentText || '').split('\n').some(l => l.toLowerCase().startsWith(mountRow.Name.replace(/\s*\(.*$/, '').toLowerCase()) && /wicked claws/i.test(l)) } : null,
-    crew: rows.filter(r => /crew/i.test(r.Name)).map(r => ({ name: r.Name, profile: toProfile(r), count: Number((r.Name.match(/\(x(\d+)\)/) || [])[1] || 1) })),
+    // (a chariot whose crew rows are not called "crew", a Corpsemaster or a Warlock and its Rats: when the chariot
+    // itself has no Attacks, every other row that is not a beast pulling it fights as crew. They fight only: who shoots the
+    // chariot's weapons is as before)
+    crew: rows.filter(r => /crew/i.test(r.Name) || (category === 'chariot' && rider.A === '-' && !rows.some(x => /crew/i.test(x.Name)) && r !== rider && r !== mountRow && !isMountRow(r))).map(r => ({ ...(/crew/i.test(r.Name) ? {} : { meleeOnly: true }), name: r.Name, profile: toProfile(r), count: Number((r.Name.match(/\(x(\d+)\)/) || [])[1] || 1) })),
     // Monster Handlers: the monster's handlers, its own profile row ("Ashforged Handlers (x3)")
     handlers: (entry.specialRules || []).some(r => (r.name || r) === 'Monster Handlers') ? rows.filter(r => /handler/i.test(r.Name)).map(r => ({ name: r.Name.replace(/\s*\(x\d+\)/, ''), profile: toProfile(r), count: Number((r.Name.match(/\(x(\d+)\)/) || [])[1] || 1) })) : null,
     // a chariot's beasts: how many draw each chariot ("Giant Wolves (x2)", +1 with the option for a third)

@@ -34,6 +34,7 @@
 // The Ends of the World: a corner may cross the edge DURING a
 //   manoeuvre as long as the unit ends wholly on the table.
 
+import { TABLE } from './table.js'
 import { packMovement } from './beastPack.js'
 import { aquatic, WATER } from './saurians.js'
 import { undeadMarchProblem } from './vampires.js'
@@ -468,9 +469,9 @@ export function returnFromPursuit (game, u) {
   if (!off) return false
   const edges = [
     { d: off.pos.y, facing: Math.PI / 2, at: x => ({ x, y: 0 }) },
-    { d: 48 - off.pos.y, facing: -Math.PI / 2, at: x => ({ x, y: 48 }) },
+    { d: TABLE.h - off.pos.y, facing: -Math.PI / 2, at: x => ({ x, y: TABLE.h }) },
     { d: off.pos.x, facing: 0, at: y => ({ x: 0, y }) },
-    { d: 72 - off.pos.x, facing: Math.PI, at: y => ({ x: 72, y }) }
+    { d: TABLE.w - off.pos.x, facing: Math.PI, at: y => ({ x: TABLE.w, y }) }
   ].sort((a, b) => a.d - b.d)
   const e = edges[0]
   u.facing = e.facing

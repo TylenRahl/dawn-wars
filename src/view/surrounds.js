@@ -14,9 +14,9 @@
 //
 // The scenery is drawn through the module's `buf` and `bc` (a canvas and its 2-D context), pointed at each layer in
 // turn by createSurrounds at the bottom.
+import { TABLE } from '../rules/table.js'
 import { Sprite, Texture } from 'pixi.js'
 
-const TABLE = { w: 72, h: 48 }    // the table in inches (rules/game.js TABLE)
 const K = 3                       // screen pixels per scenery pixel (the hard-pixel look)
 let buf = null                    // the canvas being drawn on now, and its 2-D context
 let bc = null
@@ -340,7 +340,7 @@ function serpent1 (t, x0, x1, y0) {
 }
 
 // land above a shore line, the sea below it (not offered)
-const shoreY = x => { const out = x < -5 ? -5 - x : x > TABLE.w + 5 ? x - TABLE.w - 5 : 0; const k = Math.min(1, out / 22); return 50.5 - 26 * k * k * (3 - 2 * k) + Math.sin(x * 0.2) * 1.2 }
+const shoreY = x => { const out = x < -5 ? -5 - x : x > TABLE.w + 5 ? x - TABLE.w - 5 : 0; const k = Math.min(1, out / 22); return TABLE.h + 2.5 - 26 * k * k * (3 - 2 * k) + Math.sin(x * 0.2) * 1.2 }
 const isLand = (x, y) => y < shoreY(x) - 1
 function landAndSea (t) {
   sea(t, (x, y) => y > shoreY(x) + 1)
@@ -375,7 +375,7 @@ function landAndSea (t) {
 // ---------------------------------------------------------------- the floating field: the battle map carried on a slab
 // of earth with a calm pond and a frog at one corner, floating and casting its shadow on a valley far below (mountains,
 // a town, a castle, fields, a lake); random weather round it, its light on everything, only a few clouds over the map
-const SLAB = { x: -6, y: -6, w: TABLE.w + 12, h: TABLE.h + 12 }     // the battle map carried on 6 inches all round
+const SLAB = { x: -6, y: -6, get w () { return TABLE.w + 12 }, get h () { return TABLE.h + 12 } }     // the battle map carried on 6 inches all round
 const POND = { x: -3.1, y: 39, rx: 2.6, ry: 2 }                     // at the table's bottom-left corner
 const lilies = [{ x: -4.1, y: 38.4, r: 0.45 }, { x: -2.3, y: 39.9, r: 0.38 }, { x: -2, y: 38.4, r: 0.32 }, { x: -4.5, y: 40, r: 0.42, frog: true }]
 const slabPatches = grassPatches.filter(p => p.x > SLAB.x && p.x < SLAB.x + SLAB.w && p.y > SLAB.y && p.y < SLAB.y + SLAB.h)
@@ -517,7 +517,9 @@ const SPELL = 32
 const KINDS = ['clear', 'rain', 'storm', 'fog', 'snow', 'clear', 'rain', 'clear']
 let weatherSkip = 0
 const kindAt = i => KINDS[Math.floor(rng(500 + i)() * KINDS.length)]
+let chosenWeather = 'auto' // (the Options screen's Weather: one kind for good, or left to change by itself)
 function weatherNow (t) {
+  if (chosenWeather !== 'auto' && chosenWeather !== 'changing') return { kind: chosenWeather, prev: chosenWeather, fade: 1 }
   const tt = t + weatherSkip * SPELL, i = Math.floor(tt / SPELL), f = tt / SPELL - i
   const fade = Math.min(1, f * SPELL / 4)                // four seconds to change over
   return { kind: kindAt(i), prev: kindAt(i - 1), fade }
@@ -763,10 +765,38 @@ function weatherLights (t) {
   return out
 }
 
+// A chosen weather over a surround that has none of its own (the floating field draws its own, above).
+function addWeather (id, t, out) {
+  if (chosenWeather === 'auto' || id === 'field') return out
+  const w = weatherNow(t)
+  weatherFall(t, w.prev, 1 - w.fade); weatherFall(t, w.kind, w.fade)
+  return { ...out, lights: [...(out.lights || []), ...weatherLights(t)] }
+}
+
+// A LITTLE PICTURE of one surround for the Options screen: the scene as the board draws it, with a small table in it.
+export function surroundThumb (id, canvas) {
+  const was = chosenWeather
+  buf = canvas; bc = canvas.getContext('2d'); bc.clearRect(0, 0, buf.width, buf.height)
+  W = buf.width * K; Hh = buf.height * K
+  ppi = W / (TABLE.w * 1.7)
+  pan = { x: (W - TABLE.w * ppi) / 2, y: (Hh - TABLE.h * ppi) / 2 }
+  chosenWeather = 'clear'
+  try {
+    if (id === 'off') { bc.fillStyle = '#14120f'; bc.fillRect(0, 0, buf.width, buf.height) }
+    const out = scene(id, id === 'cycle' ? 75 : 12) // (day to night: shown at night)
+    rect(0, 0, TABLE.w, TABLE.h, '#4f7a3a')
+    out.over?.()
+    for (const [r, g, b, a] of out.lights || []) { bc.fillStyle = `rgba(${r},${g},${b},${a})`; bc.fillRect(0, 0, buf.width, buf.height) }
+  } finally { chosenWeather = was }
+}
+
 // `app` the board's PixiJS application; `world` its container of the table, drawn in inches (its position and scale
 // are the camera); `id` which surround (SURROUNDS). Returns { destroy }. 'off' (or anything unknown) draws nothing.
-export function createSurrounds (app, world, id) {
-  if (id === 'off' || !SURROUNDS.some(s => s.id === id)) return { destroy () {} }
+export function createSurrounds (app, world, id, weatherId = 'auto') {
+  chosenWeather = weatherId
+  const scenic = id !== 'off' && SURROUNDS.some(s => s.id === id)
+  // (the plain dark with no weather falling draws nothing at all)
+  if (!scenic && (weatherId === 'auto' || weatherId === 'clear')) return { destroy () {} }
   const layer = () => ({ canvas: document.createElement('canvas'), sprite: new Sprite(), texture: null })
   const back = layer()
   const front = layer()
@@ -798,7 +828,7 @@ export function createSurrounds (app, world, id) {
     pan = { x: world.position.x, y: world.position.y }
     fit(back)
     onto(back)
-    const out = scene(id, t)
+    const out = addWeather(id, t, scene(id, t))
     back.texture.source.update()
     // after the table: the clouds that cross its edges, and the light on everything
     const lights = (out.lights || []).filter(l => l[3] > 0.005)

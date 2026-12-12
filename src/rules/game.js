@@ -4,6 +4,7 @@
 // Every resolution writes to game.log what was rolled and what was needed, so the player can follow the
 // arithmetic without seeing the dice.
 
+import { TABLE, setTable } from './table.js'
 import { markHierophants } from './tombkings.js'
 import { placeHornstone } from './hornkin.js'
 import { entrench } from './dwarfs.js'
@@ -22,12 +23,14 @@ import { polysOverlap, pointInPoly } from './geometry.js'
 import { MAPS, mapTerrain } from './maps.js'
 
 // The battlefield: a 6' x 4' table, the usual size.
-export const TABLE = { w: 72, h: 48 }
+export { TABLE }
 
 export const PHASES = ['strategy', 'movement', 'shooting', 'combat']
 export const PHASE_NAMES = { deploy: 'Deployment', strategy: 'Strategy', movement: 'Movement', shooting: 'Shooting', combat: 'Combat', over: 'Battle over' }
 
 export function createGame ({ lists, seed = 1, rounds = 6, terrain = true, map = null, channelling = false, arcane = false }) {
+  // the battle's table: the chosen map's (a bigger table has its own layouts, maps.js), else 6' x 4'
+  setTable(map && Object.hasOwn(MAPS, map) ? MAPS[map].table : null)
   const rng = createRng(seed)
   const game = {
     seed,
@@ -43,7 +46,7 @@ export function createGame ({ lists, seed = 1, rounds = 6, terrain = true, map =
     log: [],
     prompt: null,
     listeners: new Set(),
-    deploy: { turn: 0, zoneDepth: 12, group: null, finishedFirst: null },
+    deploy: { turn: 0, zoneDepth: TABLE.h / 2 - 12, group: null, finishedFirst: null },
     // the optional Eight Threads rules in use (Utilising the Eight Threads)
     options: { channelling, arcane }
   }
@@ -247,9 +250,12 @@ function afterPlacing (game, unit) {
 // A roll-off: both roll a D6, re-rolling ties. `bonus` adds to one side's roll.
 export function rollOff (game, what, bonus = null) {
   let a; let b
+  const rounds = [] // (every throw, ties too, for the roll-off card: ui/rollOffCard.js)
   do {
     a = 1 + Math.floor(game.rng() * 6); b = 1 + Math.floor(game.rng() * 6)
+    rounds.push({ 0: a, 1: b, t0: a + (bonus === 0 ? 1 : 0), t1: b + (bonus === 1 ? 1 : 0) })
   } while (a + (bonus === 0 ? 1 : 0) === b + (bonus === 1 ? 1 : 0))
+  game.lastRollOff = { rounds }
   const ta = a + (bonus === 0 ? 1 : 0); const tb = b + (bonus === 1 ? 1 : 0)
   const winner = ta > tb ? 0 : 1
   say(game, 'roll', `Roll-off ${what}: ${game.sides[0].name} ${a}${bonus === 0 ? '+1' : ''}, ${game.sides[1].name} ${b}${bonus === 1 ? '+1' : ''} — ${game.sides[winner].name} wins.`)
@@ -275,6 +281,7 @@ export function firstTurnWinner (game, { a, b }, mods = [0, 0], arrow = [0, 0]) 
   const ta = a + (f === 0 ? 1 : 0) + mods[0] + arrow[0]; const tb = b + (f === 1 ? 1 : 0) + mods[1] + arrow[1]
   const part = (s, d, t) => `${game.sides[s].name} ${d}${f === s ? '+1' : ''}${mods[s] ? (mods[s] > 0 ? '+1' : '-1') + ' (Strategic Mastery)' : ''}${arrow[s] ? ` +${arrow[s]} (the Arrow of Talorn)` : ''}${t !== d ? ` = ${t}` : ''}`
   const w = ta === tb ? null : ta > tb ? 0 : 1
+  ;(game.firstTurnRounds ||= []).push({ 0: a, 1: b, t0: ta, t1: tb })
   say(game, 'roll', `Roll-off for the first turn${f != null ? ` (+1 to ${game.sides[f].name}, who finished deploying first)` : ''}: ${part(0, a, ta)}, ${part(1, b, tb)} — ${w == null ? 'a tie, roll again' : game.sides[w].name + ' wins'}.`)
   return w
 }

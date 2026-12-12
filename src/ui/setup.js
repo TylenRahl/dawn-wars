@@ -8,6 +8,7 @@
 // BATTLE. The styles are in setup.css. A named map (rules/maps.js) can be picked in place of the
 // random terrain.
 
+import { TABLE_SIZES } from '../rules/table.js'
 import { PLAYABLE, ARMY_NAMES, checkList } from '../rules/roster.js'
 import { createGame, TABLE } from '../rules/game.js'
 import { TERRAIN_KINDS } from '../rules/terrain.js'
@@ -38,6 +39,8 @@ export function showSetup (host, { onBack, onStart }) {
   let terrain = true
   // a named map (rules/maps.js) in place of the random terrain, or null
   let map = null
+  // the table (rules/table.js). A bigger one is played on one of its own fixed layouts (maps.js): never random terrain
+  let size = '6x4'
   let channelling = false
   let arcane = false
   // each side's army and picked list (an index into `all`), starting on the first two built-in lists
@@ -68,10 +71,12 @@ export function showSetup (host, { onBack, onStart }) {
             <select id="setup-points">${limits.map(p => `<option value="${p}" ${p === points ? 'selected' : ''}>${p}</option>`).join('')}</select></div>
           <div class="df-cell df-seed"><label class="df-label" for="setup-seed" title="The same seed and the same moves replay the same battle">Dice seed</label>
             <input type="number" id="setup-seed" value="${seed}" min="1" step="1"></div>
+          <div class="df-cell"><label class="df-label" for="setup-size">Table size</label>
+            <select id="setup-size" title="A bigger table has a set layout: no random terrain and no rivers">${TABLE_SIZES.map(t => `<option value="${t.id}" ${size === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>
           <div class="df-cell df-tick"><label class="df-label">Battlefield</label>
             <select id="setup-map" title="A battlefield laid out by hand, or terrain placed at random from the seed">
-              <option value="" ${map ? '' : 'selected'}>Random from the seed</option>
-              ${Object.values(MAPS).map(m => `<option value="${m.id}" ${map === m.id ? 'selected' : ''}>${esc(m.name)} (${m.points} pts${m.custom ? ', your map' : ''})</option>`).join('')}
+              ${size === '6x4' ? `<option value="" ${map ? '' : 'selected'}>Random from the seed</option>` : ''}
+              ${Object.values(MAPS).filter(m => (m.table || '6x4') === size).map(m => `<option value="${m.id}" ${map === m.id ? 'selected' : ''}>${esc(m.name)} ${m.table ? '' : ` (${m.points} pts${m.custom ? ', your map' : ''})`}</option>`).join('')}
             </select>
             ${map ? '' : `<label title="Six features (woods, hills, a wall, rocks) and a marsh, a stream and a building, placed at random from the seed"><input type="checkbox" id="setup-terrain" ${terrain ? 'checked' : ''}> Terrain</label>`}</div>
           <div class="df-cell df-tick wide"><label class="df-label">Eight Threads (optional rules)</label>
@@ -163,6 +168,7 @@ export function showSetup (host, { onBack, onStart }) {
     host.querySelector('#setup-seed').onchange = e => { seed = Math.max(1, Math.floor(+e.target.value) || 1); render() }
     const tick = host.querySelector('#setup-terrain')
     if (tick) tick.onchange = e => { terrain = e.target.checked; render() }
+    host.querySelector('#setup-size').onchange = e => { size = e.target.value; map = size === '6x4' ? null : `table-${size}`; render() }
     host.querySelector('#setup-map').onchange = e => { map = e.target.value || null; render() }
     host.querySelector('#setup-channel').onchange = e => { channelling = e.target.checked }
     host.querySelector('#setup-arcane').onchange = e => { arcane = e.target.checked }

@@ -28,6 +28,7 @@ const START = import.meta.glob('../../sound_screen/dawnwars/startscreen/*.mp3', 
 const named = file => Object.entries(START).find(([path]) => path.endsWith('/' + file))?.[1] ?? null
 const mainUrl = named('Imperio Antiguo.mp3')
 const minorUrl = named('Imperio AntiguoMinor.mp3')
+import { setLevel, levelOf } from '../shared/volume.js'
 import { menuMusicOn } from '../shared/theme.js'
 import { createListMusic, tracksOf } from '../shared/listMusic.js'
 import { createShuffledMusic } from '../shared/battleMusic.js'
@@ -69,7 +70,7 @@ const SETUP = createShuffledMusic({
 function song (url, { loop = false, onEnd = null } = {}) {
   const audio = new Audio(url)
   audio.loop = loop
-  audio.volume = 0
+  setLevel(audio, 0)
   let ramp = null
   let stopped = false
   let then = null
@@ -82,11 +83,11 @@ function song (url, { loop = false, onEnd = null } = {}) {
   let seconds = CROSSFADE
   function rampTo (level, over, done = null) {
     if (ramp !== null) clearInterval(ramp)
-    const from = audio.volume
+    const from = levelOf(audio)
     const t0 = performance.now()
     ramp = setInterval(() => {
       const f = Math.min(1, (performance.now() - t0) / 1000 / over)
-      audio.volume = level >= from ? from + (level - from) * f * f : level + (from - level) * (1 - f) * (1 - f)
+      setLevel(audio, level >= from ? from + (level - from) * f * f : level + (from - level) * (1 - f) * (1 - f))
       if (f >= 1) { clearInterval(ramp); ramp = null; done?.() }
     }, 50)
   }

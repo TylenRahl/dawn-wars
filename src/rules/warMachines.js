@@ -400,13 +400,19 @@ function boltThrower (game, u, t, w) {
   const skirm = skirmishersPenalty(t) ? 1 : 0
   const need = Math.max(2, 7 - bs) + long + cover + skirm
   const r = rollToHit(game, 1, need)
-  game.onShot?.({ kind: 'volley', shooter: u, target: t, weapon: w?.name || 'Bolt thrower', key: w?.key || 'bolt thrower', shots: 1, hits: r.hits }) // (drawn by view/shotFx.js; decides nothing)
+  // (a miss is drawn as a missed bolt; a hit is drawn going through the ranks, below: view/shotFx.js, decides nothing)
+  if (!r.hits) game.onShot?.({ kind: 'volley', shooter: u, target: t, weapon: w?.name || 'Bolt thrower', key: w?.key || 'bolt thrower', shots: 1, hits: 0 })
   say(game, 'roll', `Bolt thrower, crew BS${bs}${long ? ', long range -1' : ''}${cover ? `, ${cover === 1 ? 'partial' : 'full'} cover -${cover}` : ''}${skirm ? ', Skirmishers -1' : ''}: ${r.text}.`)
   if (!r.hits) return
   const arc = arcOf(t, centre(u))
   const slots = modelSlots(t)
   const lines = new Set(slots.map(s => arc === 'front' || arc === 'rear' ? s.rank : s.file))
   const n = lines.size
+  // where the bolt passes: the middle model of each rank (or file) it reaches
+  const flank = !(arc === 'front' || arc === 'rear')
+  const order = [...lines].sort((a, b) => (arc === 'rear' ? b - a : a - b)).slice(0, Math.max(0, w.S))
+  const path = order.map(line => { const ms = slots.filter(s => (flank ? s.file : s.rank) === line); return ms[Math.floor(ms.length / 2)]?.at }).filter(Boolean).map(p => ({ x: p.x, y: p.y }))
+  game.onShot?.({ kind: 'pierce', shooter: u, target: t, weapon: w?.name || 'Bolt thrower', key: w?.key || 'bolt thrower', path, stopped: false })
   say(game, 'roll', `Through & Through: ${n} hit${n === 1 ? '' : 's'} (one per ${arc === 'front' || arc === 'rear' ? 'rank' : 'file'}), Strength ${w.S} falling by 1 after the first.`)
   for (let i = 0; i < n; i++) {
     const S = w.S - i

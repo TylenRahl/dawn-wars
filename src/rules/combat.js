@@ -54,6 +54,7 @@
 // Stubborn, Unbreakable, Frenzy, Furious Charge, Choppers,
 //   Fear, Terror, First Charge, Regeneration, Armour Bane.
 
+import { TABLE } from './table.js'
 import { askCombatWeapons } from './weaponChoice.js'
 import { onwardsToVictory } from './musicians.js'
 import { musky, enduranceSixes, unmadeCharge, slimeTrail, wrathCharge, unmadeInstability, raptureSpeed } from './unmade.js'
@@ -90,7 +91,7 @@ import { alive, corners, centre, filesOf, ranksOf, modelCount, isDead, hasRule, 
 import { meleeWeaponOf, meleeWeaponOfKit, meleeStrength, toWoundNeed, saveFor, applyWounds, applyMultipleDamage, removeUnit, itemSaveRerolls, hasCrewPlatform, champView, charmedWard } from './damage.js'
 import { itemFlag, itemName, itemSum, extraAttacks, multipleDamage, bannersOf as bannersOfCR, EFFECTS as ITEM_EFFECTS, itemLeft, spendItem } from './items.js'
 import { ITEMS } from '../data/magicItems.js'
-import { troopType, unitMass, maxRankBonus } from './troops.js'
+import { troopType, unitMass, maxRankBonus, beneathNotice } from './troops.js'
 import { leadershipFor, leadershipTest, bsbNear, holyFervour } from './leadership.js'
 import { fleeFrom, disengageAll, engage, destroy, greatestDanger, contactPlacement, reformToFace, swiftDie } from './charge.js'
 import { panicTest } from './shooting.js'
@@ -284,7 +285,8 @@ function attackGroupsInner (game, a, b) {
   const groups = []
   // Giant Attacks: a Giant does not attack normally; it makes one Giant Attack
   // (or a Pick Up And... attack) at its Initiative — resolved by giantAttack below
-  if (hasRule(a, 'Giant Attacks')) {
+  // (the Hillcrusher's own attacks are worked out on the Giant Attacks table, the nearest the game has)
+  if (hasRule(a, 'Giant Attacks') || hasRule(a, 'Hillcrusher Giant Attacks')) {
     const g = { giant: true, label: 'Giant', n: 1, attacks: 1, ws: live[0]?.profile.WS ?? 3, init: live[0]?.profile.I ?? 1, s: live[0]?.profile.S ?? 6, ap: 0, rules: [], weapon: "Giant's club" }
     return stompGroup(a, g)
   }
@@ -346,14 +348,14 @@ function attackGroupsInner (game, a, b) {
         for (const k of ASSORTED.combat) {
           const p = WEAPONS[k]
           const last = (p.rules || []).includes('Strike Last')
-          groups.push({ label: `${c.name.replace(/\s*\(x\d+\)/, '')} with the ${p.name.toLowerCase()}`, n: inC, attacks: (c.profile.A ?? 1) + furious, ws: c.profile.WS, init: Math.min(10, (last ? 1 : (c.profile.I ?? 1)) + iB), s: meleeStrength(p, c.profile.S ?? 3, charged), ap: Number(String(p.AP).match(/-?\d+/)?.[0] || 0), bane: (p.rules || []).find(r => r.startsWith('Armour Bane')), rules: p.rules || [], weapon: p.name })
+          groups.push(perModel(game, a, c.profile.A, { label: `${c.name.replace(/\s*\(x\d+\)/, '')} with the ${p.name.toLowerCase()}`, n: inC, attacks: attacksOf(c.profile.A) + furious, ws: c.profile.WS, init: Math.min(10, (last ? 1 : (c.profile.I ?? 1)) + iB), s: meleeStrength(p, c.profile.S ?? 3, charged), ap: Number(String(p.AP).match(/-?\d+/)?.[0] || 0), bane: (p.rules || []).find(r => r.startsWith('Armour Bane')), rules: p.rules || [], weapon: p.name }))
         }
-        groups.push({ label: `${inC * (c.count - 3)} more ${c.name.replace(/\s*\(x\d+\)/, '')}`, n: inC * (c.count - 3), attacks: (c.profile.A ?? 1) + furious, ws: c.profile.WS, init: Math.min(10, (c.profile.I ?? 1) + iB), s: c.profile.S ?? 3, ap: 0, bane: null, rules: [], weapon: 'hand weapons' })
+        groups.push(perModel(game, a, c.profile.A, { label: `${inC * (c.count - 3)} more ${c.name.replace(/\s*\(x\d+\)/, '')}`, n: inC * (c.count - 3), attacks: attacksOf(c.profile.A) + furious, ws: c.profile.WS, init: Math.min(10, (c.profile.I ?? 1) + iB), s: c.profile.S ?? 3, ap: 0, bane: null, rules: [], weapon: 'hand weapons' }))
         continue
       }
-      groups.push({ label: `${inC * c.count} ${c.name.replace(/\s*\(x\d+\)/, '')} from ${inC} chariot${inC === 1 ? '' : 's'}`, n: inC * c.count, attacks: (c.profile.A ?? 1) + furious, ws: c.profile.WS, init: Math.min(10, (c.profile.I ?? 1) + iB), s: (c.profile.S ?? 3) + (spears ? 1 : 0), ap: (choppers ? -1 : 0) + (spears ? -1 : 0), bane: null, rules: [], weapon: [spears && 'cavalry spears (charging)', choppers && 'choppers (charging)'].filter(Boolean).join(', ') || 'hand weapons', rerollWound1: choppers })
+      groups.push(perModel(game, a, c.profile.A, { label: `${inC * c.count} ${c.name.replace(/\s*\(x\d+\)/, '')} from ${inC} chariot${inC === 1 ? '' : 's'}`, n: inC * c.count, attacks: attacksOf(c.profile.A) + furious, ws: c.profile.WS, init: Math.min(10, (c.profile.I ?? 1) + iB), s: (c.profile.S ?? 3) + (spears ? 1 : 0), ap: (choppers ? -1 : 0) + (spears ? -1 : 0), bane: null, rules: [], weapon: [spears && 'cavalry spears (charging)', choppers && 'choppers (charging)'].filter(Boolean).join(', ') || 'hand weapons', rerollWound1: choppers }))
     }
-    if (a.mount) groups.push({ isMount: true, label: `${inC * a.beasts} ${a.mount.name.replace(/\s*\(x\d+\)/, '')}`, n: inC * a.beasts, attacks: a.mount.profile.A ?? 1, ws: a.mount.profile.WS, init: Math.min(10, (a.mount.profile.I ?? 1) + iB), s: (a.mount.profile.S ?? 3) + (tusks ? 1 : 0), ap: (tusks ? -1 : 0) - razor, bane: null, rules: [], weapon: tusks ? 'tusks (Tusker Charge)' : 'claws, hooves and teeth' })
+    if (a.mount) groups.push(perModel(game, a, a.mount.profile.A, { isMount: true, label: `${inC * a.beasts} ${a.mount.name.replace(/\s*\(x\d+\)/, '')}`, n: inC * a.beasts, attacks: attacksOf(a.mount.profile.A) + 0, ws: a.mount.profile.WS, init: Math.min(10, (a.mount.profile.I ?? 1) + iB), s: (a.mount.profile.S ?? 3) + (tusks ? 1 : 0), ap: (tusks ? -1 : 0) - razor, bane: null, rules: [], weapon: tusks ? 'tusks (Tusker Charge)' : 'claws, hooves and teeth' }))
     // a chariot with Stomp Attacks (Iron Kettle, War Wagon) makes them last, at the chariot's Strength
     if (inC && hasRule(a, 'Stomp Attacks')) groups.push(...stompGroup(a, null).filter(Boolean).map(g => ({ ...g, models: inC })))
     return groups
@@ -546,7 +548,7 @@ function attackGroupsInner (game, a, b) {
     const razorM = hasRule(a, 'Razor Tusks') && charged ? 1 : 0 // (Razor Tusks)
     // Wicked claws: S, AP -2 (the Clawsteed)
     const claws = a.mount.claws
-    groups.push({ isMount: true, label: `${inContact} ${a.mount.name}${inContact === 1 ? '' : 's'}`, n: inContact, attacks: Math.min(10, (mp.A ?? 1) + goaded(game, a, true)), ws: mp.WS, init: Math.min(10, (mp.I ?? 1) + iBonus), s: (mp.S ?? 3) + (tusker ? 1 : 0), ap: (claws ? -2 : tusker ? -1 : 0) - razorM, bane: null, rules: [], weapon: claws ? 'wicked claws' : tusker ? 'tusks (Tusker Charge)' : 'hooves and teeth' })
+    groups.push(perModel(game, a, mp.A, { isMount: true, label: `${inContact} ${a.mount.name}${inContact === 1 ? '' : 's'}`, n: inContact, attacks: Math.min(10, attacksOf(mp.A) + goaded(game, a, true)), ws: mp.WS, init: Math.min(10, (mp.I ?? 1) + iBonus), s: (mp.S ?? 3) + (tusker ? 1 : 0), ap: (claws ? -2 : tusker ? -1 : 0) - razorM, bane: null, rules: [], weapon: claws ? 'wicked claws' : tusker ? 'tusks (Tusker Charge)' : 'hooves and teeth' }))
   }
   // Press of Battle: the second rank is part of the fighting rank (not in a turn it charged)
   const tt = troopType(a).name
@@ -1146,7 +1148,7 @@ async function fightCombatInner (game, combat, ask) {
   }
   // panic in friends within 6" of a Unit Mass 5+ unit that broke or fell back
   for (const u of fledFromCombat) {
-    if (insignificant(u)) continue // (Largely Insignificant: no friendly Panic from Grublings)
+    if (insignificant(u) || beneathNotice(u)) continue // (Largely Insignificant: no friendly Panic from Grublings; nor from a swarm, chapter 2)
     if (unitMass(u) < 5 && !u.status.removed) continue
     for (const f of onTable(game).filter(o => o.side === u.side && o !== u && !o.status.engaged && !o.status.fleeing && !o.status.panicTested)) {
       if (distanceBetween(f, u) > 6) continue
@@ -1694,7 +1696,7 @@ function moveStraightInner (game, w, d) {
   for (let gone = 0; gone + 0.1 <= d; gone += 0.1) {
     const was = w.pos
     w.pos = add(w.pos, mul(f, 0.1))
-    if (!corners(w).every(p => p.x >= 0 && p.y >= 0 && p.x <= 72 && p.y <= 48)) {
+    if (!corners(w).every(p => p.x >= 0 && p.y >= 0 && p.x <= TABLE.w && p.y <= TABLE.h)) {
       w.pos = was
       w.status.offTable = { pos: { ...w.pos }, facing: w.facing }
       w.placed = false
@@ -1744,7 +1746,7 @@ function evade (game, c, from) {
   for (; gone + 0.1 <= M + 1e-9; gone += 0.1) {
     const p = c.pos
     c.pos = add(c.pos, mul(away, 0.1))
-    const blocked = !corners(c).every(q => q.x >= 0 && q.y >= 0 && q.x <= 72 && q.y <= 48) || onImpassable(game, c) || solid(game).some(o => o !== c && polysOverlapC(corners(c), corners(o)))
+    const blocked = !corners(c).every(q => q.x >= 0 && q.y >= 0 && q.x <= TABLE.w && q.y <= TABLE.h) || onImpassable(game, c) || solid(game).some(o => o !== c && polysOverlapC(corners(c), corners(o)))
     if (blocked) { c.pos = p; break }
   }
   if (enemies.some(o => distanceBetween(c, o) < before.get(o) - 1e-6)) { c.pos = was; gone = 0 }
@@ -1889,6 +1891,30 @@ function crystalBall (game, c) {
   return game.units.find(o => o.side === c.side && o.placed && !o.status.removed && !isDead(o) && itemFlag(o, 'crystalBall', { personal: true }) && o.status.ballTurn !== key && (o === c || distanceBetween(hostOf(game, o) || o, hostOf(game, c) || c) <= commandRange(o))) || null
 }
 
+// The Attacks printed on a mount's or crew member's profile: a number, dice ("2D6", rolled now) or a bonus written
+// "(+2)".
+// (dice come out as 0 here: perModel rolls them, one for each model)
+const isDice = A => typeof A === 'string' && /D\d/i.test(A)
+function attacksOf (A) {
+  if (typeof A === 'number') return A
+  if (A == null) return 1
+  if (isDice(A)) return 0
+  return Number(String(A).replace(/[^\d]/g, '')) || 1
+}
+// Dice Attacks are rolled for each model separately (chapter 13, Random Attacks), once a turn, and shown. `group.attacks`
+// holds what each model has besides the dice; the group becomes one lot of the total.
+function perModel (game, a, A, group) {
+  if (!isDice(A)) return group
+  const k = group.n || 1
+  const key = `${game.round}:${game.active}:${group.label}`
+  let rolls = a.status.diceAttacks?.[key]
+  if (!rolls || rolls.length !== k) {
+    rolls = Array.from({ length: k }, () => rollSpec(game, A))
+    a.status.diceAttacks = { ...(a.status.diceAttacks || {}), [key]: rolls }
+    say(game, 'roll', `${group.label}: Random Attacks (${A}) = ${rolls.join(', ')}.`)
+  }
+  return { ...group, n: 1, attacks: rolls.reduce((x, y) => x + y, 0) + k * group.attacks }
+}
 function rollSpec (game, spec) {
   spec = String(spec).split(',')[0].trim()
   const m = String(spec).match(/^(\d*)D(\d)(?:\+(\d+))?$/i)

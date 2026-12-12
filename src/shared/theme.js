@@ -369,6 +369,7 @@ export const BATTLE_MUSIC = [
 // the default.
 export const RESOLUTIONS = [
   { id: 'standard', label: 'Standard', note: 'One drawn pixel per screen pixel, as the game has always drawn' },
+  { id: 'ultra', label: 'Ultra', note: 'Twice the pixels each way on any screen: the crispest, heaviest on the graphics card' },
   { id: 'sharp', label: 'Sharp', note: 'At your screen\'s full density (up to twice as many pixels each way): crisper on a high-density screen, heavier on the graphics card' },
   { id: 'low', label: 'Low', note: 'Three-quarters of the pixels each way: softer, lighter on the graphics card and memory' }
 ]
@@ -376,6 +377,7 @@ export function resolution () { return pick(RESOLUTIONS, localStorage.getItem(RE
 // The number PixiJS is given as its `resolution`.
 export function renderResolution () {
   const id = resolution()
+  if (id === 'ultra') return 2
   if (id === 'sharp') return Math.min(2, Math.max(1, window.devicePixelRatio || 1))
   if (id === 'low') return 0.75
   return 1
