@@ -31,7 +31,7 @@ import { nextStep, beginTurn, SUB_NAMES } from '../rules/turn.js'
 import { sideName, unitsOf, onTable, say } from '../rules/game.js'
 import { modelCount, filesOf, corners, centre, isDead, hasRule, formationsOf, FORMATION_NAMES, distanceBetween } from '../rules/units.js'
 import { add, sub, mul, dirOf, rightOf, dot, angleOf, normAngle } from '../rules/geometry.js'
-import { checkMove, makeMove, movementOf, flyMovement, isMarchingColumn, tryMarch, snapshot, restore, applyStep, returnFromPursuit, isLumbering, canFellRedress, fellRedress, canFreeReform, freeReform, canReserveMove, reserveMove, canGreenStep, greenStep } from '../rules/movement.js'
+import { drilledFree, checkMove, makeMove, movementOf, flyMovement, isMarchingColumn, tryMarch, snapshot, restore, applyStep, returnFromPursuit, isLumbering, canFellRedress, fellRedress, canFreeReform, freeReform, canReserveMove, reserveMove, canGreenStep, greenStep } from '../rules/movement.js'
 import { declareCharge, canDeclareCharge, reactionsFor, resolveCharge, fleeFrom, fleeMove, greatestDanger, impetuousTests, maxChargeRange, chargeChance, anyChargeTarget, counterCharge } from '../rules/charge.js'
 import { rallyPhase, startOfTurn, commandPhase, canCallBigRuck, callBigRuck } from '../rules/strategy.js'
 import { shootingTargets, shoot, canShoot, standAndShoot, shotPreview } from '../rules/shooting.js'
@@ -667,6 +667,8 @@ function moveMode (ui, u, march, randomMove = false, fly = false, commit = null)
   // what each control does: the side panel's buttons and the pips over the ghost press the same ones
   const kindsNow = () => random != null || march ? ['forward', 'wheel'] : u.formation === 'skirmish' ? ['free'] : ['forward', 'wheel', 'back', 'side']
   const turnsAllowed = () => !march && random == null && u.formation !== 'skirmish'
+  // Drilled: a free redress of the ranks just before it moves, even a march (shown in cyan, like every free step)
+  const drilledNow = () => random == null && !current && plan.length === 0 && drilledFree(u, [{ type: 'redress' }])
   const chooseKind = k => { if (current) plan.push(current); current = null; kind = k; held = false; wheelKeyed = false; status() }
   // one press of a turn key or a wheel pip: the wheel swings 5 degrees right (+) or left (-), within the movement left
   const nudgeWheel = dir => {
@@ -730,7 +732,7 @@ function moveMode (ui, u, march, randomMove = false, fly = false, commit = null)
     const all = current ? [...plan, current] : plan
     const chk = checkMove(game, u, all, opts)
     can = nextSteps(all)
-    ui.board.setGhosts([{ unit: ghost(), ok: chk.ok }])
+    ui.board.setGhosts([{ unit: ghost(), ok: chk.ok, free: all.length === 1 && drilledFree(u, all) }])
     ui.board.setGuides(guides(chk, all))
     const box = document.getElementById('prompt')
     const column = march && isMarchingColumn(u) ? ' (Marching Column: triple its Movement)' : ''
@@ -738,6 +740,10 @@ function moveMode (ui, u, march, randomMove = false, fly = false, commit = null)
     const names = { free: 'Free move (Q / E to face)', forward: 'Forward', wheel: 'Wheel', back: 'Backwards (half rate)', side: 'Sideways (half rate)' }
     const button = (text, why, onclick) => el('button', { textContent: text, disabled: !!why, title: why ? `Not now: ${why}.` : '', onclick })
     for (const k of kindsNow()) box.append(button((k === kind && !held ? '▶ ' : '') + names[k], k === kind && !held ? null : can[k], () => chooseKind(k)))
+    if (!turnsAllowed() && drilledNow()) {
+      const b = button('Free redress (Drilled, no Movement used)', can.redress, redress)
+      b.classList.add('free-step'); box.append(b)
+    }
     if (turnsAllowed()) {
       for (const [lbl, q, key] of [['Turn left', -1, 'turnL'], ['Turn right', 1, 'turnR'], ['About face', 2, 'about']]) box.append(button(lbl, can[key], () => turn(q)))
       if (u.formation === 'open' || isLumbering(u)) box.append(button(u.formation === 'open' ? 'Quick turn (Open Order)' : 'Pivot (Lumbering)', can.quickTurn, quickTurn))
@@ -849,6 +855,7 @@ function moveMode (ui, u, march, randomMove = false, fly = false, commit = null)
         if (u.formation === 'open' || isLumbering(u)) list.push(pip('qt', u.formation === 'open' ? 'Quick turn' : 'Pivot', press('quickTurn', quickTurn), above, off('quickTurn', grey)))
         list.push(pip('redress', 'Redress', press('redress', redress), above, off('redress', { ...grey, why: 'Change the frontage: Narrower / Wider, or [ and ].' })))
       }
+      if (drilledNow()) list.push(pip('drilled', 'Free redress', press('redress', redress), above, off('redress', { className: 'free-pip', why: 'Drilled: redress the ranks for nothing just before moving.' })))
       list.push(pip('undo', 'Undo', undo, above, grey), pip('cancel', 'Cancel', cancelMove, above, grey))
       return list
     },

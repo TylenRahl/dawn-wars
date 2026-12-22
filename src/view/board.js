@@ -479,7 +479,7 @@ export async function createBoard (host, game, handlers) {
     for (const g of ghosts) {
       const c = drawUnit(g.unit, 0.55)
       const tint = new Graphics()
-      tint.poly(corners(g.unit).flatMap(p => [p.x, p.y])).stroke({ width: 3 / ppi, color: g.ok ? 0x7fe07f : 0xff5050 })
+      tint.poly(corners(g.unit).flatMap(p => [p.x, p.y])).stroke({ width: 3 / ppi, color: !g.ok ? 0xff5050 : g.free ? 0x40e0ff : 0x7fe07f })
       c.addChild(tint)
       unitLayer.addChild(c)
     }

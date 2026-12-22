@@ -92,6 +92,11 @@
 #action-pips .action-pip.weapon-pip.last { border-color: #ff8c6a; color: #ff8c6a; }
 #action-pips .action-pip.weapon-pip.last::after { border-top-color: #ff8c6a; }
 #action-pips .action-pip.weapon-pip.last.is-picked { background: #ff8c6a; color: #0d0d0f; }
+/* A FREE STEP: a redress that uses none of the unit's Movement (Drilled): cyan */
+#action-pips .action-pip.free-pip { border-color: #40e0ff; background: #0e3038; color: #c8f6ff; }
+#action-pips .action-pip.free-pip::after { border-top-color: #40e0ff; }
+#action-pips .action-pip.free-pip.is-picked { background: #40e0ff; color: #0d0d0f; }
+#prompt button.free-step { border-color: #40e0ff; color: #c8f6ff; background: #0e3038; }
 #action-pips .action-pip.normal-pip { border-color: #b8b6ad; background: #26262c; color: #f0eee6; }
 #action-pips .action-pip.normal-pip::after { border-top-color: #b8b6ad; }
 #action-pips .action-pip.normal-pip.is-picked { background: #3a3a40; color: #fff; }

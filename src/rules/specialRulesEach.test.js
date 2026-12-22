@@ -139,6 +139,13 @@ rule('Drilled', () => {
   const { g, a } = apart(foot(), foot(1), 6, 'remaining')
   grantRulesFor(a, ['Drilled'])
   assert.equal(tryMarch(g, a).allowed, true)
+  // the free redress of the ranks before it moves: costs no manoeuvre, even in a march
+  a.pos = { x: 20, y: 20 }
+  const wider = a.files + 1 <= 10 ? a.files + 1 : a.files - 1
+  const plan = [{ type: 'redress', files: wider }, { type: 'forward', d: 1 }]
+  const withIt = checkMove(g, a, plan, { march: true })
+  assert.ok(withIt.ok, withIt.reason)
+  assert.ok(!checkMove(g, a, [{ type: 'forward', d: 1 }, { type: 'redress', files: wider }], { march: true }).ok, 'a redress after moving is not free')
 })
 rule('Ethereal', async () => {
   const r = await fights([], { foeRules: ['Ethereal'], n: 20 })

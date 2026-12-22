@@ -159,6 +159,9 @@ export function applyStep (u, step, M) {
   throw new Error(`unknown step ${step.type}`)
 }
 
+// Drilled (rules/core/13-special-rules.md): just before it moves, a Drilled unit that is not fleeing gets a redress the ranks
+// for free, then moves as normal — even a march. Only the plan's first step can be it, and it costs no Movement.
+export const drilledFree = (u, plan) => plan[0]?.type === 'redress' && hasRule(u, 'Drilled') && !u.status.fleeing
 const isManoeuvre = s => s.type !== 'forward' && s.type !== 'wheel' && s.type !== 'quickTurn' && s.type !== 'free'
 
 // Check a plan without making it. Returns { ok, reason, used, allowance, path }.
@@ -188,7 +191,7 @@ export function checkMove (game, u, plan, { march = false, random = false, fly =
   const startsOnRocks = onImpassable(game, u)
   // likewise a chariot left touching a wall may drive away from it
   const startsOnWall = onWall(game, u)
-  const manoeuvres = plan.filter(isManoeuvre)
+  const manoeuvres = plan.filter((st, i) => isManoeuvre(st) && !(i === 0 && drilledFree(u, plan)))
   let reason = null
   const path = []
   if (u.status.fleeing) reason = 'it is fleeing'
